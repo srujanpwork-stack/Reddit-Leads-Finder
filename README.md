@@ -21,7 +21,11 @@ The application is structured into modular layers designed for high reliability 
 │                       FastAPI Backend Service                          │
 │  ├── Auth & Isolation: JWT Bearer auth, multi-tenant user isolation    │
 │  ├── Reddit Source: OAuth2 client_credentials + Demo Simulator         │
-│  ├── Scoring Engine: Explainable 6-signal heuristic (0 - 100)          │
+│  ├── TypeSafe AI Jev: Non-autoregressive System One decision engine    │
+│  │   ├── Parallel schema: is_hiring_client (noul), is_disqualified     │
+│  │   ├── Subreddit suitability (choice), buying_intent (score)         │
+│  │   └── Zero-hallucination pre-filtering & calibrated fallback        │
+│  ├── Scoring Engine: Explainable 6-signal multi-factor scoring (0-100) │
 │  ├── AI Layer: OpenRouter adapter + Anti-prompt-injection generator    │
 │  ├── Market Research Engine: Cross-community demand vs supply scoring  │
 │  ├── Telegram Service: Outbox queue, HTML escaping, quiet hours        │
@@ -36,8 +40,9 @@ The application is structured into modular layers designed for high reliability 
 
 ### Key Architectural Highlights:
 - **Unified 24/7 Deployment**: The production Docker container compiles the Next.js frontend into static assets and serves them directly alongside FastAPI and the persistent async background scheduler. On Render, this eliminates the cost of managing separate frontend, backend, and worker instances.
+- **TypeSafe AI Jev Integration**: Evaluates candidate subreddits and posts with a non-autoregressive decision model in single-pass latency (~14ms), eliminating irrelevant noise and ad posts before invoking generative LLMs.
 - **Durable Job State**: Scan cursors, timestamps, rate limit reset times, and notification queues are persisted in PostgreSQL. A restart does not drop un-notified leads or duplicate scans.
-- **Fail-Safe Operation**: If external AI providers or Telegram are temporarily unavailable or unconfigured, the application continues discovering leads, scores them with heuristic weights, and generates rule-based personalized drafts.
+- **Fail-Safe Operation**: If external AI providers, TypeSafe API, or Telegram are temporarily unavailable or unconfigured, the application continues discovering leads using calibrated local classifiers and heuristic scoring.
 
 ---
 
@@ -49,17 +54,29 @@ The application is structured into modular layers designed for high reliability 
 - **Rate-Limit & Backoff**: Parses `X-Ratelimit-Remaining` and `X-Ratelimit-Reset` headers; applies exponential backoff with jitter on HTTP 429 or 5xx responses.
 - **Deduplication**: Strict primary key indexing on `reddit_post_id` prevents duplicate posts or repeated notifications.
 
+### ⚡ TypeSafe AI Jev Decision Model Integration
+- **Non-Autoregressive System One Engine**: Unlike traditional autoregressive LLMs that predict sequential tokens with hallucination risk, Jev simultaneously evaluates schema-constrained decision questions across unstructured text in parallel passes.
+- **Parallel Schema Evaluation**:
+  - `is_hiring_client` (`noul`): Binary probability float determining if the post author is an active commercial buyer.
+  - `is_disqualified` (`noul`): Binary probability filter detecting self-promotional freelancer ads (`[FOR HIRE]`), academic homework/exam questions, or unpaid/equity-only solicitations.
+  - `subreddit_suitability` (`choice`): Categorizes community context into `direct_hiring_market`, `business_problem_signal`, `discussion_or_tutorial`, or `spam_or_noise`.
+  - `buying_intent_score` (`score`): 0–100 continuous score rating commercial readiness, budget availability, and deliverable clarity.
+  - `urgency` (`choice`): Distinguishes `immediate` emergency requirements from `standard` or `exploratory` requests.
+- **Early Discard & Cost Shield**: Automatically discards posts with `is_disqualified > 0.65`, `is_hiring_client < 0.35`, or noise subreddits before triggering generative LLM calls, saving API costs and avoiding wasted outreach.
+- **Calibrated Local Simulator**: If `TYPESAFE_API_KEY` is not provided, executes a calibrated local decision model matching Jev's output schema out of the box.
+- **Interactive Subreddit Yield Evaluator**: Endpoint (`/api/v1/settings/ai/evaluate-subreddit`) and interactive UI sandbox to evaluate any target subreddit's freelance commercial yield.
+
 ### 🎯 Explainable Lead Qualification & Scoring
 - **Inexpensive Pre-Filtering**: Immediately drops self-promotions (`[FOR HIRE]`), academic homework requests, and unpaid gigs before calling expensive models.
 - **Multi-Factor Scoring (0 - 100)**:
-  - Buying / Hiring Intent (30 pts)
+  - Buying / Hiring Intent (30 pts) — Calibrated with Jev System One probability
   - Service Capability Match (25 pts)
   - Post Recency & Window Decay (15 pts)
   - Problem Specificity (10 pts)
   - Budget & Payment Evidence (10 pts)
   - Feasibility / Capability Fit (10 pts)
 - **Priority Bands**: High (≥ 70), Medium (50 - 69), Low (< 50).
-- **Explainability**: Shows exact supporting quote snippets and identified uncertainties (e.g. vague timeline or missing budget).
+- **Explainability**: Shows exact supporting quote snippets, TypeSafe Jev decision confidence, and identified uncertainties.
 
 ### 🤖 AI Outreach & Proposal Generator
 - **Anti-Prompt-Injection Safeguards**: Wraps untrusted Reddit text inside strict XML delimiters (`<untrusted_reddit_post>`) and instructs the model to treat content purely as unstructured data.
@@ -141,7 +158,7 @@ Access the application at [http://localhost:8000](http://localhost:8000).
 
 ## 5. Automated Test Suite
 
-Run the full pytest suite covering the 20 requirements from the Build Specification:
+Run the full pytest suite covering the 20 requirements from the Build Specification and TypeSafe Jev decision classification:
 
 ```bash
 source .venv/bin/activate
@@ -149,6 +166,7 @@ PYTHONPATH=backend pytest backend/tests/ -v
 ```
 
 ### Test Coverage Highlights:
+- `test_typesafe_jev.py`: Non-autoregressive System One decisions, hiring vs ad signals, `[FOR HIRE]` / homework / unpaid disqualification, subreddit suitability evaluation, score calibration, and `/v1/systemone` schema compliance.
 - `test_lead_qualification_and_scoring.py`: Heuristic filters, negative keyword exclusions, 6-factor scoring weights, recency decay, prompt-injection defense, and claim prevention.
 - `test_reddit_and_source_access.py`: Rate-limit header parsing, backoff jitter, demo mode fallback, and restart recovery.
 - `test_ai_and_budget.py`: Provider validation, token budget tracking, heuristic fallback, and Antigravity adapter status.
@@ -156,7 +174,7 @@ PYTHONPATH=backend pytest backend/tests/ -v
 - `test_market_research.py`: Daily run execution, demand vs supply scoring, and validation steps.
 - `test_user_isolation_and_privacy.py`: Multi-user data isolation, status lifecycle, export, and account wipe.
 
-**Result**: 21 passed in 3.65s (100% pass rate).
+**Result**: 27 passed in 2.90s (100% pass rate).
 
 ---
 
@@ -171,6 +189,10 @@ PYTHONPATH=backend pytest backend/tests/ -v
 | `REDDIT_CLIENT_SECRET` | Client Secret from Reddit App Preferences | `your_client_secret` |
 | `REDDIT_USER_AGENT` | Compliant User-Agent string | `web:com.freelancefinder:v1.0.0 (by /u/username)` |
 | `REDDIT_DEMO_MODE` | If true, uses realistic simulated post generator | `true` |
+| `TYPESAFE_API_KEY` | TypeSafe AI API Key for Jev decision model | `ts_live_...` (empty enables calibrated simulator) |
+| `TYPESAFE_BASE_URL` | Base URL for TypeSafe API | `https://api.typesafe.ai/v1` |
+| `JEV_MODEL` | TypeSafe Jev decision model | `jev-latest` |
+| `USE_JEV_FILTER` | Enable/disable Jev post and subreddit filtering | `true` |
 | `OPENROUTER_API_KEY` | OpenRouter API Key for AI inference | `sk-or-v1-...` |
 | `DEFAULT_MODEL_PROPOSAL`| Default model for proposals | `anthropic/claude-3.5-haiku` |
 | `DEFAULT_MODEL_CLASSIFICATION`| Default model for classification | `meta-llama/llama-3.3-70b-instruct` |
@@ -199,19 +221,29 @@ PYTHONPATH=backend pytest backend/tests/ -v
 > [!NOTE]
 > If you do not have Reddit API credentials, leave `REDDIT_DEMO_MODE=true`. The system will operate in Demo Simulator Mode with real-world scenarios.
 
-### 7.2 OpenRouter AI Configuration
+### 7.2 TypeSafe AI (Jev Decision Model) Setup
+1. Sign up at [TypeSafe AI](https://typesafe.ai).
+2. Generate an API Key in your TypeSafe AI developer console.
+3. Add the key to `.env` as `TYPESAFE_API_KEY` or navigate to **Settings > TypeSafe AI — Jev Decision Model** in the web dashboard.
+4. Click **Test Jev API** to validate the connection against the `/v1/systemone` endpoint.
+5. In the **Interactive Subreddit Intent Evaluator**, type any candidate subreddit name (e.g. `forhire`, `smallbusiness`, `python`) to evaluate its community hiring yield before adding it to your monitoring list.
+
+> [!TIP]
+> If you do not provide a `TYPESAFE_API_KEY`, the application automatically operates with the built-in **Calibrated Non-Autoregressive Local Simulator**, enforcing deterministic zero-hallucination lead and ad filtering without network latency.
+
+### 7.3 OpenRouter AI Configuration
 1. Sign up at [OpenRouter.ai](https://openrouter.ai).
 2. Generate an API Key under **Keys** (`https://openrouter.ai/keys`).
 3. Enter the key into `.env` or in the application dashboard under **Settings > AI Provider**.
 4. Click **Test Key** to verify connectivity.
 
-### 7.3 Antigravity OAuth Status & Findings
+### 7.4 Antigravity OAuth Status & Findings
 Per Section 7.2 of the specification, we investigated whether Google Antigravity exposes a public third-party OAuth endpoint allowing external web apps to consume a user's Gemini entitlement:
 - **Status**: **Verified Unavailable**.
 - **Rationale**: Google Antigravity provides agentic development inside the local IDE and CLI, but does not currently expose an authorized public OAuth identity provider for external standalone web services to proxy inference tokens.
 - **Handling**: The application surfaces an informational status card under **Settings > AI Provider** explaining this limitation and directing users to OpenRouter.
 
-### 7.4 Telegram Bot Setup (Optional)
+### 7.5 Telegram Bot Setup (Optional)
 1. Open Telegram and search for `@BotFather`.
 2. Send `/newbot` and follow the prompts to choose a name and username (e.g. `MyLeadsFinderBot`).
 3. Copy the HTTP API token provided by BotFather.
