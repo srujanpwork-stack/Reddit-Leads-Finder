@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: reddit_leads_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reddit_leads
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d reddit_leads"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Application (Web Service + 24/7 Scheduler)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: reddit_leads_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://postgres:postgrespassword@postgres:5432/reddit_leads"
+      SECRET_KEY: "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7"
+      ENCRYPTION_KEY: "zE7vB5sUvX7zW2p1x9mQ0kL4nJ6rT8vY3bF1aC5dE7g="
+      REDDIT_DEMO_MODE: "true"
+      REDDIT_CLIENT_ID: "${REDDIT_CLIENT_ID:-}"
+      REDDIT_CLIENT_SECRET: "${REDDIT_CLIENT_SECRET:-}"
+      REDDIT_USER_AGENT: "${REDDIT_USER_AGENT:-web:com.freelanceleads.finder:v1.0.0}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      TELEGRAM_DEFAULT_CHAT_ID: "${TELEGRAM_DEFAULT_CHAT_ID:-}"
+      SCAN_INTERVAL_MINUTES: "5"
+      ENVIRONMENT: "production"
+
+volumes:
+  postgres_data:

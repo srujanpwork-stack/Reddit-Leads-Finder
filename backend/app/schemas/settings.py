@@ -1,0 +1,75 @@
+from datetime import datetime
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel
+
+
+class RedditSettingsUpdate(BaseModel):
+    client_id: Optional[str] = None
+    client_secret: Optional[str] = None
+    user_agent: Optional[str] = None
+    demo_mode: Optional[bool] = None
+    scan_interval_minutes: Optional[int] = None
+
+
+class RedditSettingsOut(BaseModel):
+    client_id_configured: bool
+    user_agent: str
+    demo_mode: bool
+    scan_interval_minutes: int
+    health_status: str
+    last_successful_scan_at: Optional[datetime]
+    next_scheduled_scan_at: Optional[datetime]
+    posts_examined_count: int
+    rate_limit_remaining: int
+    last_error: Optional[str]
+
+
+class AIProviderSettingsUpdate(BaseModel):
+    provider_type: Optional[str] = "openrouter"
+    api_key: Optional[str] = None
+    selected_model_classification: Optional[str] = None
+    selected_model_proposal: Optional[str] = None
+    daily_token_limit: Optional[int] = None
+    daily_spend_limit: Optional[float] = None
+    is_active: Optional[bool] = None
+
+
+class AIProviderSettingsOut(BaseModel):
+    provider_type: str
+    api_key_masked: str
+    selected_model_classification: str
+    selected_model_proposal: str
+    daily_token_limit: int
+    daily_spend_limit: float
+    is_active: bool
+    status: str
+    antigravity_status: Dict[str, Any]
+
+
+class TelegramSettingsUpdate(BaseModel):
+    bot_token: Optional[str] = None
+    chat_id: Optional[str] = None
+    is_enabled: Optional[bool] = None
+    min_lead_score: Optional[int] = None
+    high_priority_only: Optional[bool] = None
+    include_ai_draft: Optional[bool] = None
+    send_daily_market_report: Optional[bool] = None
+    quiet_hours_start: Optional[str] = None
+    quiet_hours_end: Optional[str] = None
+    cooldown_seconds: Optional[int] = None
+    daily_limit: Optional[int] = None
+
+
+class TelegramSettingsOut(BaseModel):
+    is_enabled: bool
+    bot_token_masked: str
+    chat_id: Optional[str]
+    min_lead_score: int
+    high_priority_only: bool
+    include_ai_draft: bool
+    send_daily_market_report: bool
+    quiet_hours_start: Optional[str]
+    quiet_hours_end: Optional[str]
+    cooldown_seconds: int
+    daily_limit: int
+    last_sent_at: Optional[datetime]
