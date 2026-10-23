@@ -13,7 +13,9 @@ from app.schemas.settings import (
     AIProviderSettingsUpdate,
     AIProviderSettingsOut,
     TelegramSettingsUpdate,
-    TelegramSettingsOut
+    TelegramSettingsOut,
+    SubredditEvaluationRequest,
+    SubredditEvaluationResponse
 )
 from app.routers.auth import get_current_user
 from app.security import encrypt_secret, decrypt_secret, mask_secret
@@ -21,6 +23,7 @@ from app.config import settings
 from app.services.reddit_client import reddit_client
 from app.services.ai.openrouter import OpenRouterProvider, POPULAR_MODELS
 from app.services.ai.antigravity import AntigravityOAuthProvider
+from app.services.ai.typesafe_jev import TypeSafeJevClient, typesafe_jev
 from app.services.telegram_service import TelegramService
 
 router = APIRouter(prefix="/settings", tags=["Application & Integration Settings"])
@@ -96,6 +99,15 @@ async def get_ai_settings(
     antigravity_adapter = AntigravityOAuthProvider()
     antigravity_status = await antigravity_adapter.health_check()
 
+    raw_jev_key = ""
+    if ai_cfg and ai_cfg.typesafe_api_key_encrypted:
+        raw_jev_key = decrypt_secret(ai_cfg.typesafe_api_key_encrypted)
+    elif settings.TYPESAFE_API_KEY:
+        raw_jev_key = settings.TYPESAFE_API_KEY
+
+    typesafe_status = "live_configured" if raw_jev_key else "calibrated_simulation"
+    typesafe_live = bool(raw_jev_key)
+
     return AIProviderSettingsOut(
         provider_type=ai_cfg.provider_type if ai_cfg else "openrouter",
         api_key_masked=mask_secret(raw_key),
@@ -105,7 +117,12 @@ async def get_ai_settings(
         daily_spend_limit=ai_cfg.daily_spend_limit if ai_cfg else 10.0,
         is_active=ai_cfg.is_active if ai_cfg else True,
         status=provider_status,
-        antigravity_status=antigravity_status
+        antigravity_status=antigravity_status,
+        typesafe_api_key_masked=mask_secret(raw_jev_key),
+        use_jev_filtering=ai_cfg.use_jev_filtering if (ai_cfg and ai_cfg.use_jev_filtering is not None) else True,
+        jev_model=ai_cfg.jev_model if (ai_cfg and ai_cfg.jev_model) else (settings.JEV_MODEL or "jev-latest"),
+        typesafe_status=typesafe_status,
+        typesafe_live=typesafe_live
     )
 
 
@@ -147,6 +164,18 @@ async def update_ai_settings(
     if req.is_active is not None:
         ai_cfg.is_active = req.is_active
 
+    if req.typesafe_api_key is not None:
+        if req.typesafe_api_key.strip():
+            ai_cfg.typesafe_api_key_encrypted = encrypt_secret(req.typesafe_api_key.strip())
+        else:
+            ai_cfg.typesafe_api_key_encrypted = None
+
+    if req.use_jev_filtering is not None:
+        ai_cfg.use_jev_filtering = req.use_jev_filtering
+
+    if req.jev_model is not None:
+        ai_cfg.jev_model = req.jev_model.strip()
+
     db.add(ai_cfg)
     await db.commit()
     await db.refresh(ai_cfg)
@@ -172,6 +201,55 @@ async def test_ai_connection(
         raise HTTPException(status_code=400, detail=health.get("message", "API Key validation failed."))
 
     return {"status": "success", "message": "OpenRouter API connection verified successfully!"}
+
+
+@router.post("/ai/test-typesafe")
+async def test_typesafe_connection(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Validates the TypeSafe AI Jev decision model API credentials or calibrated simulation."""
+    stmt = select(AIProviderConfig).where(AIProviderConfig.user_id == current_user.id)
+    ai_cfg = (await db.execute(stmt)).scalar_one_or_none()
+    
+    raw_jev_key = decrypt_secret(ai_cfg.typesafe_api_key_encrypted) if (ai_cfg and ai_cfg.typesafe_api_key_encrypted) else settings.TYPESAFE_API_KEY
+    client = TypeSafeJevClient(api_key=raw_jev_key, model=ai_cfg.jev_model if ai_cfg else settings.JEV_MODEL)
+
+    if not client.is_configured:
+        return {
+            "status": "simulation_active",
+            "is_live": False,
+            "message": "TypeSafe Jev running in calibrated non-autoregressive local simulation mode (zero hallucination, deterministic lead qualification)."
+        }
+
+    is_valid = await client.validate_credentials()
+    if not is_valid:
+        raise HTTPException(
+            status_code=400,
+            detail="TypeSafe AI API key validation failed against /v1/systemone. Please check your credentials or base URL."
+        )
+
+    return {
+        "status": "success",
+        "is_live": True,
+        "message": f"TypeSafe AI Jev System One decision model ({client.model}) connected and active!"
+    }
+
+
+@router.post("/ai/evaluate-subreddit", response_model=SubredditEvaluationResponse)
+async def evaluate_subreddit(
+    req: SubredditEvaluationRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Evaluates subreddit suitability using TypeSafe Jev criteria."""
+    stmt = select(AIProviderConfig).where(AIProviderConfig.user_id == current_user.id)
+    ai_cfg = (await db.execute(stmt)).scalar_one_or_none()
+    raw_jev_key = decrypt_secret(ai_cfg.typesafe_api_key_encrypted) if (ai_cfg and ai_cfg.typesafe_api_key_encrypted) else settings.TYPESAFE_API_KEY
+    client = TypeSafeJevClient(api_key=raw_jev_key, model=ai_cfg.jev_model if ai_cfg else settings.JEV_MODEL)
+
+    res = await client.evaluate_subreddit_relevance(req.subreddit)
+    return SubredditEvaluationResponse(**res)
 
 
 @router.get("/ai/models")

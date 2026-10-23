@@ -20,6 +20,7 @@ from app.services.ai.generator import ProposalGenerator
 from app.services.ai.openrouter import OpenRouterProvider
 from app.services.market_research import MarketResearchEngine
 from app.services.telegram_service import TelegramService
+from app.services.ai.typesafe_jev import TypeSafeJevClient, typesafe_jev
 from app.security import decrypt_secret
 
 logger = logging.getLogger(__name__)
@@ -126,14 +127,39 @@ class MonitoringScheduler:
                 rule_stmt = select(UserKeywordRule).where(UserKeywordRule.user_id == user.id)
                 keyword_rule = (await db.execute(rule_stmt)).scalar_one_or_none()
 
-                # Fast pre-filtering
-                eligible, disqual_reason = LeadScoringEngine.evaluate_pre_filter(
-                    discovered_post.title,
-                    discovered_post.body or "",
-                    keyword_rule
-                )
-                if not eligible:
-                    continue
+                # Load user AI provider configuration
+                ai_cfg_stmt = select(AIProviderConfig).where(AIProviderConfig.user_id == user.id)
+                ai_cfg = (await db.execute(ai_cfg_stmt)).scalar_one_or_none()
+
+                # Initialize TypeSafe Jev decision client for user
+                use_jev = (ai_cfg.use_jev_filtering if (ai_cfg and ai_cfg.use_jev_filtering is not None) else settings.USE_JEV_FILTER)
+                jev_client = None
+                if use_jev:
+                    raw_jev_key = decrypt_secret(ai_cfg.typesafe_api_key_encrypted) if (ai_cfg and ai_cfg.typesafe_api_key_encrypted) else settings.TYPESAFE_API_KEY
+                    jev_client = TypeSafeJevClient(api_key=raw_jev_key, model=ai_cfg.jev_model if ai_cfg else settings.JEV_MODEL)
+
+                # TypeSafe Jev Non-Autoregressive Decision Evaluation & Post Filtering
+                jev_decision = None
+                if use_jev:
+                    eligible, disqual_reason, jev_decision = await LeadScoringEngine.evaluate_with_jev(
+                        title=discovered_post.title,
+                        body=discovered_post.body or "",
+                        subreddit=discovered_post.subreddit,
+                        author=discovered_post.author,
+                        keyword_rule=keyword_rule,
+                        jev_client=jev_client
+                    )
+                    if not eligible:
+                        logger.debug(f"Post {discovered_post.reddit_post_id} disqualified: {disqual_reason}")
+                        continue
+                else:
+                    eligible, disqual_reason = LeadScoringEngine.evaluate_pre_filter(
+                        discovered_post.title,
+                        discovered_post.body or "",
+                        keyword_rule
+                    )
+                    if not eligible:
+                        continue
 
                 # Load user's active service profiles
                 srv_stmt = select(UserServiceProfile).where(
@@ -155,7 +181,8 @@ class MonitoringScheduler:
                         subreddit=discovered_post.subreddit,
                         post_created_at=discovered_post.post_created_at,
                         service=srv,
-                        keyword_rule=keyword_rule
+                        keyword_rule=keyword_rule,
+                        jev_decision=jev_decision
                     )
                     if score_res["total_score"] > highest_score:
                         highest_score = score_res["total_score"]
@@ -188,10 +215,6 @@ class MonitoringScheduler:
                 leads_created += 1
 
                 # Generate AI Proposal & Outreach Draft
-                # Check user AI provider configuration
-                ai_cfg_stmt = select(AIProviderConfig).where(AIProviderConfig.user_id == user.id)
-                ai_cfg = (await db.execute(ai_cfg_stmt)).scalar_one_or_none()
-                
                 ai_provider = None
                 chosen_model = settings.DEFAULT_MODEL_PROPOSAL
                 if ai_cfg and ai_cfg.is_active:

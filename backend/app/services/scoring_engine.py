@@ -71,6 +71,46 @@ class LeadScoringEngine:
         return True, None
 
     @classmethod
+    async def evaluate_with_jev(
+        cls,
+        title: str,
+        body: str,
+        subreddit: str,
+        author: Optional[str] = None,
+        keyword_rule: Optional[UserKeywordRule] = None,
+        jev_client: Optional[Any] = None
+    ) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
+        """
+        Evaluates post and subreddit through TypeSafe AI Jev System One decision model.
+        Returns: (is_eligible, disqualification_reason, jev_decision)
+        """
+        # Step 1: Inexpensive fast heuristic check
+        eligible, reason = cls.evaluate_pre_filter(title, body, keyword_rule)
+        if not eligible:
+            return False, reason, None
+
+        # Step 2: Query Jev decision model
+        from app.services.ai.typesafe_jev import typesafe_jev
+        client = jev_client or typesafe_jev
+        jev_decision = await client.decide_post_intent(title, body, subreddit, author)
+
+        results = jev_decision.get("results", {})
+        is_disqualified = results.get("is_disqualified", {})
+        if is_disqualified.get("value") is True or is_disqualified.get("probability", 0) > 0.65:
+            disqual_reason = is_disqualified.get("reason") or "Filtered by TypeSafe Jev (classified as disqualified noise or ad)"
+            return False, disqual_reason, jev_decision
+
+        is_hiring = results.get("is_hiring_client", {})
+        if is_hiring.get("value") is False and is_hiring.get("probability", 1.0) < 0.35:
+            return False, "Filtered by TypeSafe Jev (low commercial hiring intent probability)", jev_decision
+
+        sub_fit = results.get("subreddit_suitability", {})
+        if sub_fit.get("value") == "spam_or_noise":
+            return False, "Filtered by TypeSafe Jev (subreddit context flagged as spam/noise)", jev_decision
+
+        return True, None, jev_decision
+
+    @classmethod
     def score_post(
         cls,
         title: str,
@@ -78,7 +118,8 @@ class LeadScoringEngine:
         subreddit: str,
         post_created_at: datetime,
         service: Optional[UserServiceProfile],
-        keyword_rule: Optional[UserKeywordRule] = None
+        keyword_rule: Optional[UserKeywordRule] = None,
+        jev_decision: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
         Calculates a transparent score (0-100) across 6 weighted dimensions.
@@ -210,6 +251,35 @@ class LeadScoringEngine:
                     uncertainties.append(f"Post mentions work user prefers to exclude: '{excl}'")
                     break
 
+        # 7. TypeSafe AI Jev Decision Calibration (if available)
+        jev_meta = {}
+        if jev_decision and "results" in jev_decision:
+            jev_res = jev_decision["results"]
+            is_hiring = jev_res.get("is_hiring_client", {})
+            h_prob = is_hiring.get("probability", 0.5)
+            h_conf = is_hiring.get("confidence", 0.8)
+            urgency_data = jev_res.get("urgency", {})
+            urgency_val = urgency_data.get("value", "standard")
+
+            if is_hiring.get("value") is True and h_prob >= 0.70:
+                # Calibrate buying intent score with Jev's non-autoregressive decision model
+                buying_intent_score = max(buying_intent_score, min(30, int(h_prob * 30)))
+                evidence_quotes.append(f"TypeSafe Jev: {int(h_prob * 100)}% validated hiring probability (Confidence: {h_conf})")
+
+            if urgency_val == "immediate":
+                evidence_quotes.append("TypeSafe Jev: Immediate timeline / high client urgency detected")
+
+            jev_meta = {
+                "model": jev_decision.get("model", "jev-latest"),
+                "is_hiring_client": is_hiring.get("value"),
+                "hiring_probability": h_prob,
+                "confidence": h_conf,
+                "urgency": urgency_val,
+                "subreddit_suitability": jev_res.get("subreddit_suitability", {}).get("value"),
+                "latency_ms": jev_decision.get("latency_ms", 120),
+                "is_live": jev_decision.get("is_live", False)
+            }
+
         # Calculate Total
         total_score = (
             buying_intent_score +
@@ -243,7 +313,8 @@ class LeadScoringEngine:
             "evidence_quotes": evidence_quotes,
             "uncertainties": uncertainties,
             "matched_terms": matched_service_terms,
-            "age_hours": round(age_hours, 1)
+            "age_hours": round(age_hours, 1),
+            "jev_decision": jev_meta
         }
 
         return {

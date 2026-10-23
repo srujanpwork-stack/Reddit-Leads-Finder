@@ -21,6 +21,11 @@ class AIProviderConfig(Base):
     selected_model_classification = Column(String(128), default="meta-llama/llama-3.3-70b-instruct")
     selected_model_proposal = Column(String(128), default="anthropic/claude-3.5-haiku")
     
+    # TypeSafe AI Jev Decision Model Configuration
+    typesafe_api_key_encrypted = Column(String(512), nullable=True)
+    use_jev_filtering = Column(Boolean, default=True)
+    jev_model = Column(String(64), default="jev-latest")
+
     daily_token_limit = Column(Integer, default=250000)
     daily_spend_limit = Column(Float, default=10.0)
     max_calls_per_scan = Column(Integer, default=15)

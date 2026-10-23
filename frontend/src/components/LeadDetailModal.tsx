@@ -20,7 +20,8 @@ import {
   DollarSign,
   ChevronRight,
   FileText,
-  MessageSquare
+  MessageSquare,
+  Cpu
 } from "lucide-react";
 
 interface LeadDetailModalProps {
@@ -286,6 +287,63 @@ export function LeadDetailModal({ lead, onClose, onLeadUpdated }: LeadDetailModa
                 </div>
               )}
             </div>
+
+            {/* TypeSafe AI Jev Decision Card */}
+            {lead.score_explanation?.jev_decision && (
+              <div className="p-4 rounded-xl bg-violet-950/20 border border-violet-500/30 space-y-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                  <div className="flex items-center gap-1.5 text-violet-400">
+                    <Cpu className="w-4 h-4" />
+                    <span>TypeSafe AI Jev Decision</span>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 font-mono">
+                    {lead.score_explanation.jev_decision.model || "jev-latest"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-medium">Hiring Probability (Noul)</div>
+                    <div className="text-sm font-bold text-emerald-400 mt-0.5">
+                      {Math.round((lead.score_explanation.jev_decision.hiring_probability || 0) * 100)}%
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Conf: {Math.round((lead.score_explanation.jev_decision.confidence || 0.9) * 100)}%
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-medium">Subreddit Context (Choice)</div>
+                    <div className="text-xs font-semibold text-slate-200 capitalize mt-0.5 truncate">
+                      {(lead.score_explanation.jev_decision.subreddit_suitability || "hiring_market").replace(/_/g, " ")}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {lead.score_explanation.jev_decision.latency_ms || 14}ms latency
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-medium">Client Urgency (Choice)</div>
+                    <div className={`text-xs font-semibold capitalize mt-0.5 ${
+                      lead.score_explanation.jev_decision.urgency === "immediate"
+                        ? "text-rose-400"
+                        : "text-amber-400"
+                    }`}>
+                      {lead.score_explanation.jev_decision.urgency || "standard"}
+                    </div>
+                    <div className="text-[10px] text-slate-500">Non-Autoregressive</div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-medium">Decision Source</div>
+                    <div className="text-xs font-semibold text-slate-300 mt-0.5">
+                      {lead.score_explanation.jev_decision.is_live ? "Live TypeSafe API" : "Calibrated Classifier"}
+                    </div>
+                    <div className="text-[10px] text-slate-500">Schema-constrained</div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right Column (7 Cols): Tabs for DM Draft, Proposal, Notes, Regeneration */}

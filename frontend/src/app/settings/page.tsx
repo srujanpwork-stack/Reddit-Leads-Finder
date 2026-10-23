@@ -43,6 +43,12 @@ export default function SettingsPage() {
     daily_spend_limit: 10.0
   });
 
+  const [typesafeForm, setTypesafeForm] = useState({
+    typesafe_api_key: "",
+    use_jev_filtering: true,
+    jev_model: "jev-latest"
+  });
+
   const [tgForm, setTgForm] = useState({
     bot_token: "",
     chat_id: "",
@@ -58,9 +64,14 @@ export default function SettingsPage() {
   // Action status states
   const [redditStatus, setRedditStatus] = useState<string | null>(null);
   const [aiStatus, setAIStatus] = useState<string | null>(null);
+  const [typesafeStatus, setTypesafeStatus] = useState<string | null>(null);
   const [tgStatus, setTgStatus] = useState<string | null>(null);
   const [isTestingAI, setIsTestingAI] = useState(false);
+  const [isTestingTypesafe, setIsTestingTypesafe] = useState(false);
   const [isTestingTG, setIsTestingTG] = useState(false);
+  const [testedSubreddit, setTestedSubreddit] = useState("forhire");
+  const [subredditResult, setSubredditResult] = useState<any | null>(null);
+  const [isEvaluatingSub, setIsEvaluatingSub] = useState(false);
 
   const loadSettings = async () => {
     try {
@@ -90,6 +101,11 @@ export default function SettingsPage() {
           selected_model_proposal: aData.selected_model_proposal,
           daily_token_limit: aData.daily_token_limit,
           daily_spend_limit: aData.daily_spend_limit
+        });
+        setTypesafeForm({
+          typesafe_api_key: "",
+          use_jev_filtering: aData.use_jev_filtering ?? true,
+          jev_model: aData.jev_model || "jev-latest"
         });
       }
 
@@ -167,6 +183,50 @@ export default function SettingsPage() {
       alert("AI Connection Test Failed: " + err.message);
     } finally {
       setIsTestingAI(false);
+    }
+  };
+
+  const handleSaveTypesafe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const payload: any = {
+        use_jev_filtering: typesafeForm.use_jev_filtering,
+        jev_model: typesafeForm.jev_model
+      };
+      if (typesafeForm.typesafe_api_key.trim()) {
+        payload.typesafe_api_key = typesafeForm.typesafe_api_key.trim();
+      }
+      const updated = await api.updateAISettings(payload);
+      setAI(updated);
+      setTypesafeStatus("TypeSafe Jev settings saved!");
+      setTimeout(() => setTypesafeStatus(null), 3000);
+    } catch (err: any) {
+      alert("Failed to save TypeSafe settings: " + err.message);
+    }
+  };
+
+  const handleTestTypesafe = async () => {
+    setIsTestingTypesafe(true);
+    try {
+      const res = await api.testTypeSafeConnection();
+      alert(res.message);
+    } catch (err: any) {
+      alert("TypeSafe Jev Test Failed: " + err.message);
+    } finally {
+      setIsTestingTypesafe(false);
+    }
+  };
+
+  const handleEvaluateSubreddit = async () => {
+    if (!testedSubreddit.trim()) return;
+    setIsEvaluatingSub(true);
+    try {
+      const res = await api.evaluateSubredditWithJev(testedSubreddit.trim());
+      setSubredditResult(res);
+    } catch (err: any) {
+      alert("Subreddit evaluation failed: " + err.message);
+    } finally {
+      setIsEvaluatingSub(false);
     }
   };
 
@@ -464,6 +524,147 @@ export default function SettingsPage() {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* 2.5 TypeSafe AI: Jev Decision Model Configuration */}
+      <div className="p-6 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-400 border border-violet-500/20">
+              <Cpu className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-100">TypeSafe AI — Jev Decision Model</h2>
+              <p className="text-xs text-slate-400">Non-autoregressive System One decision engine for zero-hallucination lead & subreddit filtering</p>
+            </div>
+          </div>
+
+          <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+            ai?.typesafe_live
+              ? "bg-violet-500/10 text-violet-400 border-violet-500/20"
+              : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+          }`}>
+            {ai?.typesafe_live ? "Live TypeSafe API (/v1/systemone)" : "Calibrated Non-Autoregressive Simulator"}
+          </span>
+        </div>
+
+        <form onSubmit={handleSaveTypesafe} className="space-y-4 text-xs">
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="font-semibold text-slate-300">TypeSafe AI API Key</label>
+              <a
+                href="https://typesafe.ai"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-violet-400 hover:text-violet-300 flex items-center gap-1"
+              >
+                typesafe.ai <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                placeholder={ai?.typesafe_api_key_masked || "Optional — leave blank to use Calibrated Simulator"}
+                value={typesafeForm.typesafe_api_key}
+                onChange={(e) => setTypesafeForm({ ...typesafeForm, typesafe_api_key: e.target.value })}
+                className="flex-1 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-violet-500 font-mono"
+              />
+              <button
+                type="button"
+                onClick={handleTestTypesafe}
+                disabled={isTestingTypesafe}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 transition-colors disabled:opacity-50"
+              >
+                {isTestingTypesafe ? "Validating..." : "Test Jev API"}
+              </button>
+            </div>
+            <span className="text-[10px] text-slate-500">
+              When unconfigured, the system runs with the calibrated non-autoregressive decision model locally (parallel evaluation of <code className="text-slate-400 font-mono">is_hiring_client</code>, <code className="text-slate-400 font-mono">is_disqualified</code>, and <code className="text-slate-400 font-mono">buying_intent_score</code>).
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-300 mb-1">Jev Model</label>
+              <select
+                value={typesafeForm.jev_model}
+                onChange={(e) => setTypesafeForm({ ...typesafeForm, jev_model: e.target.value })}
+                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+              >
+                <option value="jev-latest">jev-latest (Recommended)</option>
+                <option value="jev-1.0">jev-1.0 (Stable)</option>
+              </select>
+            </div>
+
+            <div className="flex items-center">
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-950/60 border border-slate-800 w-full mt-5">
+                <input
+                  type="checkbox"
+                  id="use_jev_filtering"
+                  checked={typesafeForm.use_jev_filtering}
+                  onChange={(e) => setTypesafeForm({ ...typesafeForm, use_jev_filtering: e.target.checked })}
+                  className="w-4 h-4 rounded bg-slate-950 border-slate-800 accent-violet-500"
+                />
+                <label htmlFor="use_jev_filtering" className="text-xs text-slate-300 font-medium cursor-pointer">
+                  Filter posts & subreddits with <strong>TypeSafe Jev</strong>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white shadow-sm transition-all"
+            >
+              {typesafeStatus || "Save TypeSafe Jev Settings"}
+            </button>
+          </div>
+        </form>
+
+        {/* Interactive Jev Subreddit Evaluation Sandbox */}
+        <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold text-slate-200">
+              Interactive Subreddit Intent Evaluator (Jev System One)
+            </div>
+            <span className="text-[10px] text-slate-500">Evaluates community commercial yield</span>
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={testedSubreddit}
+              onChange={(e) => setTestedSubreddit(e.target.value)}
+              placeholder="e.g. forhire, smallbusiness, learnpython"
+              className="flex-1 p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 text-xs focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleEvaluateSubreddit}
+              disabled={isEvaluatingSub}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors disabled:opacity-50"
+            >
+              {isEvaluatingSub ? "Evaluating..." : "Evaluate Subreddit"}
+            </button>
+          </div>
+
+          {subredditResult && (
+            <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 text-xs space-y-1.5 animate-fadeIn">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-white">r/{subredditResult.subreddit}</span>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                  subredditResult.recommended
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                    : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                }`}>
+                  {subredditResult.tier.toUpperCase().replace("_", " ")} • {Math.round(subredditResult.confidence * 100)}% Confidence
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">{subredditResult.rationale}</p>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 3. Telegram Notifications Configuration */}

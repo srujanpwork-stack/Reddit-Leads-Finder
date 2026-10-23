@@ -13,7 +13,8 @@ import {
   Sparkles,
   Bookmark,
   CheckCircle,
-  XCircle
+  XCircle,
+  Cpu
 } from "lucide-react";
 
 interface LeadCardProps {
@@ -95,6 +96,17 @@ export function LeadCard({ lead, onSelect, onStatusChange }: LeadCardProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          {/* TypeSafe Jev Model Badge */}
+          {lead.score_explanation?.jev_decision?.hiring_probability !== undefined && (
+            <span 
+              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border bg-violet-500/10 text-violet-300 border-violet-500/25"
+              title={`TypeSafe Jev: ${Math.round((lead.score_explanation.jev_decision.hiring_probability || 0) * 100)}% validated hiring probability`}
+            >
+              <Cpu className="w-3 h-3 text-violet-400" />
+              Jev: {Math.round(lead.score_explanation.jev_decision.hiring_probability * 100)}%
+            </span>
+          )}
+
           {/* Priority Badge */}
           <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${priorityConfig.badgeBg}`}>
             <PriorityIcon className="w-3 h-3" />

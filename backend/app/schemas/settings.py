@@ -32,6 +32,10 @@ class AIProviderSettingsUpdate(BaseModel):
     daily_token_limit: Optional[int] = None
     daily_spend_limit: Optional[float] = None
     is_active: Optional[bool] = None
+    # TypeSafe AI Jev Decision Model Configuration
+    typesafe_api_key: Optional[str] = None
+    use_jev_filtering: Optional[bool] = None
+    jev_model: Optional[str] = None
 
 
 class AIProviderSettingsOut(BaseModel):
@@ -44,6 +48,24 @@ class AIProviderSettingsOut(BaseModel):
     is_active: bool
     status: str
     antigravity_status: Dict[str, Any]
+    # TypeSafe AI Jev Settings
+    typesafe_api_key_masked: str
+    use_jev_filtering: bool
+    jev_model: str
+    typesafe_status: str
+    typesafe_live: bool
+
+
+class SubredditEvaluationRequest(BaseModel):
+    subreddit: str
+
+
+class SubredditEvaluationResponse(BaseModel):
+    subreddit: str
+    tier: str
+    recommended: bool
+    confidence: float
+    rationale: str
 
 
 class TelegramSettingsUpdate(BaseModel):

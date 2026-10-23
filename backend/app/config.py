@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     MAX_DAILY_SPEND_LIMIT_USD: float = 10.0
     MAX_CALLS_PER_SCAN: int = 15
 
+    # TypeSafe AI (Jev Decision Model) Settings
+    TYPESAFE_API_KEY: str = Field(default="", description="TypeSafe AI API Key (jv_live_...)")
+    TYPESAFE_BASE_URL: str = "https://api.typesafe.ai/v1"
+    JEV_MODEL: str = "jev-latest"
+    USE_JEV_FILTER: bool = Field(default=True, description="Enable Jev non-autoregressive decision model for post & subreddit filtering")
+
     # Telegram Defaults
     TELEGRAM_BOT_TOKEN: str = Field(default="", description="Telegram Bot API Token")
     TELEGRAM_DEFAULT_CHAT_ID: str = Field(default="", description="Default Telegram Chat ID")
