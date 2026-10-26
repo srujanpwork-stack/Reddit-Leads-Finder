@@ -74,6 +74,7 @@ class TelegramSettingsUpdate(BaseModel):
     is_enabled: Optional[bool] = None
     min_lead_score: Optional[int] = None
     high_priority_only: Optional[bool] = None
+    priority_filter: Optional[str] = None
     include_ai_draft: Optional[bool] = None
     send_daily_market_report: Optional[bool] = None
     quiet_hours_start: Optional[str] = None
@@ -88,6 +89,7 @@ class TelegramSettingsOut(BaseModel):
     chat_id: Optional[str]
     min_lead_score: int
     high_priority_only: bool
+    priority_filter: Optional[str] = "medium_high"
     include_ai_draft: bool
     send_daily_market_report: bool
     quiet_hours_start: Optional[str]

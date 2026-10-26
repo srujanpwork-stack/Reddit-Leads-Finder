@@ -21,6 +21,7 @@ class TelegramConfig(Base):
     
     min_lead_score = Column(Integer, default=70)
     high_priority_only = Column(Boolean, default=True)
+    priority_filter = Column(String(32), default="medium_high")
     include_ai_draft = Column(Boolean, default=True)
     send_daily_market_report = Column(Boolean, default=False)
     

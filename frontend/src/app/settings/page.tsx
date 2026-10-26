@@ -20,6 +20,44 @@ import {
 import { api } from "@/lib/api";
 import { RedditSettings, AIProviderSettings, TelegramSettings } from "@/lib/types";
 
+const POPULAR_AI_MODELS = [
+  {
+    group: "Recommended & Cost-Efficient (90%+ Cheaper than Haiku)",
+    models: [
+      { id: "deepseek/deepseek-chat", label: "DeepSeek V3 (Natural Human-like Tone, $0.14/$0.28 per M — Recommended)" },
+      { id: "google/gemini-2.0-flash-001", label: "Google Gemini 2.0 Flash (Ultra-Fast 400ms, $0.10/$0.40 per M)" },
+      { id: "openai/gpt-4o-mini", label: "OpenAI GPT-4o Mini (Reliable & Fast, $0.15/$0.60 per M)" },
+      { id: "google/gemini-2.0-flash-exp:free", label: "Google Gemini 2.0 Flash Experimental (100% Free on OpenRouter)" },
+      { id: "meta-llama/llama-3.3-70b-instruct", label: "Meta Llama 3.3 70B Instruct (Open Source 70B, $0.12/$0.30 per M)" },
+      { id: "anthropic/claude-3.5-haiku", label: "Anthropic Claude 3.5 Haiku (Pricier: $0.80/$4.00 per M)" }
+    ]
+  },
+  {
+    group: "Frontier & Advanced Reasoning",
+    models: [
+      { id: "anthropic/claude-3.7-sonnet", label: "Anthropic Claude 3.7 Sonnet (Latest Flagship Reasoning)" },
+      { id: "anthropic/claude-3.5-sonnet", label: "Anthropic Claude 3.5 Sonnet (Superior Writing Quality)" },
+      { id: "openai/gpt-4o", label: "OpenAI GPT-4o (Flagship Multimodal)" },
+      { id: "openai/o3-mini", label: "OpenAI o3-mini (High-Deliberation Reasoning)" },
+      { id: "deepseek/deepseek-r1", label: "DeepSeek R1 (Frontier Deep Reasoning)" },
+      { id: "google/gemini-2.5-flash", label: "Google Gemini 2.5 Flash (Next-Gen)" },
+      { id: "qwen/qwen-2.5-72b-instruct", label: "Qwen 2.5 72B Instruct" },
+      { id: "mistralai/mistral-large-2411", label: "Mistral Large 2411" }
+    ]
+  },
+  {
+    group: "Free Models on OpenRouter (Zero Cost)",
+    models: [
+      { id: "google/gemini-2.0-flash-exp:free", label: "Google Gemini 2.0 Flash Experimental (Free)" },
+      { id: "google/gemini-2.0-pro-exp-02-05:free", label: "Google Gemini 2.0 Pro Experimental (Free)" },
+      { id: "meta-llama/llama-3.1-8b-instruct:free", label: "Meta Llama 3.1 8B Instruct (Free)" },
+      { id: "deepseek/deepseek-r1:free", label: "DeepSeek R1 (Free Tier)" }
+    ]
+  }
+];
+
+const ALL_PRESET_IDS = new Set(POPULAR_AI_MODELS.flatMap(g => g.models.map(m => m.id)));
+
 export default function SettingsPage() {
   const [reddit, setReddit] = useState<RedditSettings | null>(null);
   const [ai, setAI] = useState<AIProviderSettings | null>(null);
@@ -38,10 +76,13 @@ export default function SettingsPage() {
   const [aiForm, setAIForm] = useState({
     api_key: "",
     selected_model_classification: "meta-llama/llama-3.3-70b-instruct",
-    selected_model_proposal: "anthropic/claude-3.5-haiku",
+    selected_model_proposal: "deepseek/deepseek-chat",
     daily_token_limit: 250000,
     daily_spend_limit: 10.0
   });
+
+  const [isCustomProposalModel, setIsCustomProposalModel] = useState(false);
+  const [isCustomClassificationModel, setIsCustomClassificationModel] = useState(false);
 
   const [typesafeForm, setTypesafeForm] = useState({
     typesafe_api_key: "",
@@ -53,8 +94,9 @@ export default function SettingsPage() {
     bot_token: "",
     chat_id: "",
     is_enabled: false,
-    min_lead_score: 70,
-    high_priority_only: true,
+    min_lead_score: 50,
+    priority_filter: "medium_high" as "high" | "medium_high" | "all",
+    high_priority_only: false,
     include_ai_draft: true,
     send_daily_market_report: false,
     quiet_hours_start: "23:00",
@@ -102,6 +144,12 @@ export default function SettingsPage() {
           daily_token_limit: aData.daily_token_limit,
           daily_spend_limit: aData.daily_spend_limit
         });
+        if (aData.selected_model_proposal && !ALL_PRESET_IDS.has(aData.selected_model_proposal)) {
+          setIsCustomProposalModel(true);
+        }
+        if (aData.selected_model_classification && !ALL_PRESET_IDS.has(aData.selected_model_classification)) {
+          setIsCustomClassificationModel(true);
+        }
         setTypesafeForm({
           typesafe_api_key: "",
           use_jev_filtering: aData.use_jev_filtering ?? true,
@@ -114,10 +162,11 @@ export default function SettingsPage() {
           bot_token: "",
           chat_id: tData.chat_id || "",
           is_enabled: tData.is_enabled,
-          min_lead_score: tData.min_lead_score,
+          min_lead_score: tData.min_lead_score ?? 50,
+          priority_filter: tData.priority_filter || (tData.high_priority_only ? "high" : "medium_high"),
           high_priority_only: tData.high_priority_only,
-          include_ai_draft: tData.include_ai_draft,
-          send_daily_market_report: tData.send_daily_market_report,
+          include_ai_draft: tData.include_ai_draft ?? true,
+          send_daily_market_report: tData.send_daily_market_report ?? false,
           quiet_hours_start: tData.quiet_hours_start || "23:00",
           quiet_hours_end: tData.quiet_hours_end || "08:00"
         });
@@ -158,8 +207,8 @@ export default function SettingsPage() {
     e.preventDefault();
     try {
       const payload: any = {
-        selected_model_classification: aiForm.selected_model_classification,
-        selected_model_proposal: aiForm.selected_model_proposal,
+        selected_model_classification: aiForm.selected_model_classification.trim(),
+        selected_model_proposal: aiForm.selected_model_proposal.trim(),
         daily_token_limit: aiForm.daily_token_limit,
         daily_spend_limit: aiForm.daily_spend_limit
       };
@@ -236,8 +285,9 @@ export default function SettingsPage() {
       const payload: any = {
         chat_id: tgForm.chat_id.trim(),
         is_enabled: tgForm.is_enabled,
-        min_lead_score: tgForm.min_lead_score,
-        high_priority_only: tgForm.high_priority_only,
+        min_lead_score: Number(tgForm.min_lead_score),
+        priority_filter: tgForm.priority_filter,
+        high_priority_only: tgForm.priority_filter === "high",
         include_ai_draft: tgForm.include_ai_draft,
         send_daily_market_report: tgForm.send_daily_market_report,
         quiet_hours_start: tgForm.quiet_hours_start,
@@ -447,32 +497,109 @@ export default function SettingsPage() {
             <span className="text-[10px] text-slate-500">Stored symmetrically encrypted using Fernet at rest.</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-300 mb-1">Proposal Generation Model</label>
-              <select
-                value={aiForm.selected_model_proposal}
-                onChange={(e) => setAIForm({ ...aiForm, selected_model_proposal: e.target.value })}
-                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
-              >
-                <option value="anthropic/claude-3.5-haiku">Anthropic Claude 3.5 Haiku (Recommended)</option>
-                <option value="meta-llama/llama-3.3-70b-instruct">Meta Llama 3.3 70B Instruct (Fast & Inexpensive)</option>
-                <option value="google/gemini-2.0-flash-001">Google Gemini 2.0 Flash</option>
-                <option value="openai/gpt-4o-mini">OpenAI GPT-4o Mini</option>
-              </select>
+          <div className="space-y-3">
+            {/* Proposal Generation Model */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block font-semibold text-slate-300">
+                  Proposal & Outreach Generation Model
+                </label>
+                <a
+                  href="https://openrouter.ai/models"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] text-brand-400 hover:text-brand-300 flex items-center gap-1"
+                >
+                  Browse models on OpenRouter <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={isCustomProposalModel ? "__custom__" : aiForm.selected_model_proposal}
+                  onChange={(e) => {
+                    if (e.target.value === "__custom__") {
+                      setIsCustomProposalModel(true);
+                    } else {
+                      setIsCustomProposalModel(false);
+                      setAIForm({ ...aiForm, selected_model_proposal: e.target.value });
+                    }
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-brand-500 text-xs"
+                >
+                  {POPULAR_AI_MODELS.map((group) => (
+                    <optgroup key={group.group} label={group.group}>
+                      {group.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <option value="__custom__">✏️ Custom Model (type any OpenRouter ID)...</option>
+                </select>
+
+                {isCustomProposalModel ? (
+                  <input
+                    type="text"
+                    placeholder="e.g. anthropic/claude-3-opus or deepseek/deepseek-chat"
+                    value={aiForm.selected_model_proposal}
+                    onChange={(e) => setAIForm({ ...aiForm, selected_model_proposal: e.target.value })}
+                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-brand-500/50 text-slate-200 font-mono text-xs focus:outline-none focus:border-brand-500"
+                  />
+                ) : (
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400 font-mono flex items-center truncate">
+                    ID: {aiForm.selected_model_proposal}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-300 mb-1">Classification Model</label>
-              <select
-                value={aiForm.selected_model_classification}
-                onChange={(e) => setAIForm({ ...aiForm, selected_model_classification: e.target.value })}
-                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
-              >
-                <option value="meta-llama/llama-3.3-70b-instruct">Meta Llama 3.3 70B Instruct</option>
-                <option value="google/gemini-2.0-flash-001">Google Gemini 2.0 Flash</option>
-                <option value="openai/gpt-4o-mini">OpenAI GPT-4o Mini</option>
-              </select>
+            {/* Classification Model */}
+            <div className="space-y-1.5">
+              <label className="block font-semibold text-slate-300">
+                Lead Classification & Intent Extraction Model
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={isCustomClassificationModel ? "__custom__" : aiForm.selected_model_classification}
+                  onChange={(e) => {
+                    if (e.target.value === "__custom__") {
+                      setIsCustomClassificationModel(true);
+                    } else {
+                      setIsCustomClassificationModel(false);
+                      setAIForm({ ...aiForm, selected_model_classification: e.target.value });
+                    }
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-brand-500 text-xs"
+                >
+                  {POPULAR_AI_MODELS.map((group) => (
+                    <optgroup key={group.group} label={group.group}>
+                      {group.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <option value="__custom__">✏️ Custom Model (type any OpenRouter ID)...</option>
+                </select>
+
+                {isCustomClassificationModel ? (
+                  <input
+                    type="text"
+                    placeholder="e.g. meta-llama/llama-3.3-70b-instruct"
+                    value={aiForm.selected_model_classification}
+                    onChange={(e) => setAIForm({ ...aiForm, selected_model_classification: e.target.value })}
+                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-brand-500/50 text-slate-200 font-mono text-xs focus:outline-none focus:border-brand-500"
+                  />
+                ) : (
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400 font-mono flex items-center truncate">
+                    ID: {aiForm.selected_model_classification}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -711,7 +838,7 @@ export default function SettingsPage() {
                 placeholder={telegram?.bot_token_masked || "123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"}
                 value={tgForm.bot_token}
                 onChange={(e) => setTgForm({ ...tgForm, bot_token: e.target.value })}
-                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500 font-mono text-xs"
               />
             </div>
 
@@ -722,8 +849,144 @@ export default function SettingsPage() {
                 placeholder="e.g. 987654321"
                 value={tgForm.chat_id}
                 onChange={(e) => setTgForm({ ...tgForm, chat_id: e.target.value })}
-                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500 font-mono text-xs"
               />
+            </div>
+          </div>
+
+          {/* Priority filter selector */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <label className="block font-semibold text-slate-300">
+                Lead Priority Alert Filter
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Active: <span className="text-white font-semibold capitalize">{tgForm.priority_filter.replace("_", " & ")}</span>
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Select which lead priorities are dispatched to your Telegram bot in real time.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              {/* High Priority Only */}
+              <button
+                type="button"
+                onClick={() => setTgForm({ ...tgForm, priority_filter: "high", high_priority_only: true })}
+                className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 ${
+                  tgForm.priority_filter === "high"
+                    ? "bg-rose-500/10 border-rose-500/50 ring-1 ring-rose-500/30 text-white"
+                    : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-rose-400">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    High Priority Only
+                  </div>
+                  {tgForm.priority_filter === "high" && <Check className="w-4 h-4 text-rose-400" />}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-snug">
+                  Only leads scoring ≥ 70 with concrete budgets, confirmed hiring intent, and exact skill matches.
+                </p>
+                <span className="text-[10px] font-mono text-rose-300/80 bg-rose-500/10 px-2 py-0.5 rounded w-fit">
+                  Score ≥ 70 (Top Tier)
+                </span>
+              </button>
+
+              {/* Medium & High Priority */}
+              <button
+                type="button"
+                onClick={() => setTgForm({ ...tgForm, priority_filter: "medium_high", high_priority_only: false })}
+                className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 ${
+                  tgForm.priority_filter === "medium_high"
+                    ? "bg-amber-500/10 border-amber-500/50 ring-1 ring-amber-500/30 text-white"
+                    : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-amber-400">
+                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    Medium & High Priority
+                  </div>
+                  {tgForm.priority_filter === "medium_high" && <Check className="w-4 h-4 text-amber-400" />}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-snug">
+                  All leads scoring ≥ 50. Balanced alerts capturing high intent and standard client inquiries.
+                </p>
+                <span className="text-[10px] font-mono text-amber-300/80 bg-amber-500/10 px-2 py-0.5 rounded w-fit">
+                  Score ≥ 50 (Recommended)
+                </span>
+              </button>
+
+              {/* All Leads */}
+              <button
+                type="button"
+                onClick={() => setTgForm({ ...tgForm, priority_filter: "all", high_priority_only: false })}
+                className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 ${
+                  tgForm.priority_filter === "all"
+                    ? "bg-emerald-500/10 border-emerald-500/50 ring-1 ring-emerald-500/30 text-white"
+                    : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-400">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    All Qualified Leads
+                  </div>
+                  {tgForm.priority_filter === "all" && <Check className="w-4 h-4 text-emerald-400" />}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-snug">
+                  Every discovered post meeting the minimum score threshold (High, Medium, and Low priorities).
+                </p>
+                <span className="text-[10px] font-mono text-emerald-300/80 bg-emerald-500/10 px-2 py-0.5 rounded w-fit">
+                  Maximum Lead Volume
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Lead score & Draft options */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="font-semibold text-slate-300">Minimum Score Threshold</label>
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-sky-400 border border-slate-700">
+                  ≥ {tgForm.min_lead_score} / 100
+                </span>
+              </div>
+              <input
+                type="range"
+                min="30"
+                max="90"
+                step="5"
+                value={tgForm.min_lead_score}
+                onChange={(e) => setTgForm({ ...tgForm, min_lead_score: parseInt(e.target.value) || 50 })}
+                className="w-full accent-sky-500 cursor-pointer"
+              />
+              <p className="text-[10px] text-slate-500 leading-tight">
+                Posts below score {tgForm.min_lead_score} remain visible in the web dashboard but will not ping Telegram.
+              </p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-col justify-between">
+              <div className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id="tg_include_draft"
+                  checked={tgForm.include_ai_draft}
+                  onChange={(e) => setTgForm({ ...tgForm, include_ai_draft: e.target.checked })}
+                  className="w-4 h-4 mt-0.5 rounded bg-slate-950 border-slate-800 accent-sky-500 cursor-pointer"
+                />
+                <div>
+                  <label htmlFor="tg_include_draft" className="text-xs text-slate-200 font-semibold cursor-pointer block">
+                    Include AI Outreach DM Draft
+                  </label>
+                  <p className="text-[11px] text-slate-400 leading-tight pt-1">
+                    Adds the pre-crafted outreach proposal directly inside Telegram so you can copy and send to the client with one tap.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
 

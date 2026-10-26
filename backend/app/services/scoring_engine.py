@@ -5,29 +5,73 @@ from app.models.service import UserServiceProfile, UserKeywordRule
 
 # Strong signals of active client hiring intent
 BUYING_INTENT_PATTERNS = [
-    (r"\b(?:hiring|looking to hire|seeking|need to hire)\b", 10, "Explicit hiring language"),
-    (r"\b(?:looking for (?:a |someone to |an? )?(?:developer|freelancer|consultant|specialist|expert|engineer|programmer|contractor))\b", 10, "Seeking dedicated professional"),
-    (r"\b(?:willing to pay|paid gig|paid job|paid work|can pay|compensation)\b", 8, "Explicit confirmation of payment"),
-    (r"\b(?:budget|rate|hourly rate|flat fee|fixed price)\s*[:\$]?\s*\$?\d+", 8, "Concrete budget or compensation figure stated"),
-    (r"\b(?:need help (?:automating|building|fixing|implementing|creating|setting up))\b", 7, "Direct implementation assistance request"),
-    (r"\b(?:can anyone (?:build|develop|automate|fix|recommend a dev))\b", 6, "Request for service builder"),
-    (r"\b(?:dm me|send (?:a )?dm|send me your portfolio|send your github|pm me)\b", 5, "Direct invitation for outreach")
+    (r"^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b", 12, "Hiring/Task tag identified"),
+    (r"\b(?:we are hiring|i am hiring|currently hiring|looking to hire|need to hire|actively hiring|hiring for|hiring a|hiring an|seeking a|seeking an)\b", 10, "Explicit hiring language"),
+    (r"\b(?:looking for (?:a |someone to |an? )?(?:developer|freelancer|consultant|specialist|expert|engineer|programmer|contractor|builder|coder|scripter))\b", 10, "Seeking dedicated professional"),
+    (r"\b(?:need someone to (?:build|code|script|automate|scrape|fix|create|develop|integrate|sync|set up|write))\b", 10, "Direct development request"),
+    (r"\b(?:looking for a (?:python|react|fullstack|backend|frontend|ai|n8n|zapier|web|software) dev(?:eloper)?)\b", 10, "Seeking specific tech developer"),
+    (r"\b(?:(?:i am |we are )?willing to pay (?:upfront|half|\$|well|hourly|fixed|for quality|for someone|rates|for this)|\b(?:paid gig|paid job|paid work)\b|(?:i |we )?can pay (?:via|\$|upfront|hourly|fixed|upon|invoice)|flat fee|fixed price|fixed compensation)\b", 8, "Explicit confirmation of payment"),
+    (r"\b(?:bounty|paid task|paying \$?\d+|willing to compensate|fixed compensation)\b", 8, "Bounty or paid task stated"),
+    (r"\b(?:budget|rate|hourly rate)\s*[:\$]?\s*\$?\d+", 8, "Concrete budget or compensation figure stated"),
+    (r"\b(?:need help (?:automating|building|fixing|implementing|creating|setting up|scraping))\b", 7, "Direct implementation assistance request"),
+    (r"\b(?:can anyone (?:build|develop|automate|fix|recommend a dev|code a script))\b", 6, "Request for service builder"),
+    (r"\b(?:dm me|send (?:a )?dm|send me your portfolio|send your github|pm me|drop your portfolio|quote me)\b", 5, "Direct invitation for outreach")
 ]
 
-# Signals indicating non-leads (self-promotion, free advice seekers, homework)
+# Signals indicating non-leads (self-promotion, corporate W-2 recruitment, showcases, homework)
 DISQUALIFYING_PATTERNS = [
-    (r"^\[for hire\]|\bfor hire\b", "Self-promotional contractor advertisement"),
+    # 1. Self-promotional contractor advertisement
+    (r"^\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\b\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\bfor hire\b", "Self-promotional contractor advertisement"),
+    (r"\b(?:hire me|open to work|looking for a job|seeking a role|open to opportunities|available for work|available for hire)\b", "Job seeker looking for employment"),
+    (r"\b(?:i am a freelancer|i am offering|offering my services|hire us|my portfolio|check out my portfolio|resume)\b", "Self-promotional contractor advertisement"),
+    (r"\b(?:i will (?:build|cut|help|do|create|fix|audit|automate)|i'll (?:build|cut|help|do|create|fix|audit|automate)|let me (?:build|help|audit|automate)|hire my|my services include|dm me if you need|offering my services)\b", "Freelancer self-pitch without tag"),
+
+    # 2. Project showcases, OSS releases, portfolio demos (NOT clients hiring)
+    (r"^(?:built|i built|we built|i made|we made|i created|we created|introducing|announcing|showcase|show hn|my new)\b", "Self-promotional project showcase"),
+    (r"\b(?:check out my project|feedback on my saas|i made this|showcase|built an? (?:open[- ]source|tool|app|workflow|saas|dashboard|bot|script|library)|we built|we launched)\b", "Self-promotional showcase without hiring intent"),
+    (r"\b(?:\[(?:showcase|project|discussion|tutorial|guide|open source|oss|free tool)\]|github included|repo in comments|github\.com\/[a-z0-9_.-]+\/[a-z0-9_.-]+)\b", "Open-source project or repository share"),
+    (r"\b(?:building in public|build in public|day \d+ of|month \d+ (?:day \d+ )?of|my journey|devlog|progress update|milestone reached)\b", "Building in public devlog or progress update"),
+
+    # 3. Community megathreads & discussions & questions
+    (r"\b(?:daily thread|weekly thread|monthly thread|what are you working on|discussion thread|megathread|pinned thread|community spotlight)\b", "Community discussion megathread"),
+    (r"\b(?:what'?s the (?:most|best)|how do you (?:handle|deal|solve)|what are your thoughts on|an update from|my story|story of how|ama\b|ask me anything)\b", "Community question, AMA, or personal story"),
+
+    # 4. Job seekers & career advice
+    (r"\b(?:i need a job|looking for guidance|what to do next|career advice|how to get hired|can't find a job|job hunt|struggling to find|burnt out|venting|need advice on my career)\b", "Job seeker or career advice inquiry"),
+
+    # 5. Corporate W-2 employment / Recruiter job postings (NOT freelance contracts)
+    (r"\b(?:full-time\s+w-?2|w-?2\s+position|w-?2\s+employee|w-?2\s+only|full-time\s+employee|corporate\s+role)\b", "Corporate W-2 employment, not freelance contract"),
+    (r"\b(?:salary\s*:\s*\$?\d{2,3}k|\$?\d{2,3}k\s*-\s*\$?\d{2,3}k\s*\/?(?:year|yr|annually)?|\$\d{2,3},\d{3}\s*\/?(?:year|yr|annually))\b", "Corporate salaried employee position"),
+    (r"\b(?:benefits\s+package|401\s*k\s+match|health\s+insurance|dental\s+and\s+vision|paid\s+time\s+off|pto\s+days)\b", "Employee benefits description (corporate job)"),
+    (r"\b(?:join\s+our\s+team\s+full-time|apply\s+at\s+greenhouse\.io|apply\s+via\s+lever\.co|workdayjobs\.com)\b", "Corporate ATS recruitment posting"),
+
+    # 6. Investment / Fundraising / Capital solicitations
+    (r"\b(?:raising (?:pre-seed|seed|round|\$|₹|funding|capital)|seeking (?:investors|angel|funding|capital)|pitch deck|pre-seed|seed round|series [a-c]|equity only|sweat equity)\b", "Investment solicitation or capital raising"),
+
+    # 7. Non-developer / administrative / telemarketing / physical tasks & casual chat
+    (r"\b(?:virtual assistant|executive assistant|administrative support|admin assistant|administrative assistant|personal assistant|office assistant|customer support rep|data entry clerk)\b", "Administrative or general office support"),
+    (r"\b(?:cold\s+calling|appointment\s+setter|telemarketing|call\s+center|door\s+to\s+door|tour\s+guide|storage\s+host|maths?\s+tutor|mock\s+interview)\b", "Non-technical physical or telemarketing task"),
+    (r"\b(?:someone fun to talk|looking for friends|friendship|chatting|lonely|dating|someone to chat)\b", "Casual or social conversation inquiry"),
+
+    # 8. Academic homework & unpaid free help
     (r"\b(?:homework|assignment|classmate|professor|college class)\b", "Academic/homework request"),
-    (r"\b(?:free help|for free|zero budget|no budget|cannot pay|equity only|unpaid)\b", "Unpaid or free-help solicitation"),
-    (r"\b(?:check out my project|feedback on my saas|i made this)\b", "Self-promotional showcase without hiring intent")
+    (r"\b(?:free help|for free|zero budget|no budget|cannot pay|equity only|unpaid)\b", "Unpaid or free-help solicitation")
 ]
+
+# Capability stems for semantic matching against user services
+DOMAIN_CAPABILITY_STEMS = {
+    "python": ["python", "script", "scripting", "scrape", "scraper", "scraping", "crawler", "playwright", "selenium", "beautifulsoup", "csv", "data export", "cron"],
+    "automation": ["automate", "automation", "automated", "workflow", "n8n", "make.com", "zapier", "integromat", "webhook", "crm", "hubspot", "airtable", "sync", "pipeline"],
+    "ai": ["ai agent", "ai agents", "llm", "gpt", "claude", "chatbot", "langchain", "crewai", "rag", "openai", "fine-tune"],
+    "dev": ["developer", "programmer", "software", "backend", "frontend", "fullstack", "react", "nextjs", "fastapi", "node", "api", "website", "mvp", "bug fix"]
+}
 
 # Payment evidence patterns
 BUDGET_PATTERNS = [
-    r"\$\s*\d+(?:,\d+)?(?:\s*-\s*\$?\s*\d+(?:,\d+)?)?",
-    r"\b\d+\s*(?:usd|eur|gbp)\b",
-    r"\b(?:budget|rate)\s*[:=]\s*\$?\d+",
-    r"\b(?:\$\d+/hr|\$\d+\s*per hour|\d+\$/hour)\b"
+    r"\$\s*([1-9]\d{1,4})(?:\s*-\s*\$?\s*([1-9]\d{1,4}))?(?!\s*(?:k\s*)?(?:mrr|arr|valuation|revenue|annual\s+revenue))\b",
+    r"\b([1-9]\d{1,4})\s*(?:usd|eur|gbp)\b",
+    r"\b(?:budget|rate)\s*[:=]\s*\$?\s*([1-9]\d{0,4})",
+    r"\b(?:\$[1-9]\d*/hr|\$[1-9]\d*\s*per hour|\d+\$/hour)\b"
 ]
 
 
@@ -163,9 +207,18 @@ class LeadScoringEngine:
 
             # Check technologies
             for tech in (service.technologies or []):
-                if re.search(rf"\b{re.escape(tech.lower())}\b", full_text):
+                clean_t = tech.lower().strip()
+                if not clean_t:
+                    continue
+                tech_pat = (
+                    r"\b(?:make\.com|integromat)\b" if clean_t == "make"
+                    else r"\b(?:node\.js|nodejs)\b" if clean_t == "node"
+                    else r"\b(?:next\.js|nextjs)\b" if clean_t == "next"
+                    else rf"\b{re.escape(clean_t)}\b"
+                )
+                if re.search(tech_pat, full_text):
                     service_match_score += 3
-                    matched_service_terms.append(tech)
+                    matched_service_terms.append(clean_t)
 
             # Check problems solved
             for prob in (service.problems_solved or []):
@@ -290,6 +343,11 @@ class LeadScoringEngine:
             feasibility_score
         )
         total_score = min(100, max(0, total_score))
+
+        # Cap total score if post does not sufficiently align with the specified service
+        if service is not None and service_match_score < 6:
+            total_score = min(30, total_score)
+            uncertainties.append("Insufficient alignment with user's specific services (capped at 30)")
 
         # Priority Band
         if total_score >= 70:

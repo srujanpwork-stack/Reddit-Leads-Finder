@@ -83,10 +83,58 @@ class TypeSafeJevClient:
         disqual_prob = 0.04
         disqual_reason = None
 
-        if re.search(r"^\[for hire\]|\bfor hire\b", full_text):
+        if re.search(r"^\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\b\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\bfor hire\b", full_text):
             disqualified = True
             disqual_prob = 0.985
-            disqual_reason = "Self-promotional freelancer advertisement ([FOR HIRE])"
+            disqual_reason = "Self-promotional freelancer advertisement ([OFFER] / [FOR HIRE])"
+        elif re.search(r"\b(?:hire me|open to work|looking for a job|seeking a role|open to opportunities|available for work|available for hire)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.970
+            disqual_reason = "Job seeker looking for employment"
+        elif re.search(r"\b(?:i will (?:build|cut|help|do|create|fix|audit|automate)|i'll (?:build|cut|help|do|create|fix|audit|automate)|let me (?:build|help|audit|automate)|hire my|my services include|dm me if you need|offering my services)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.968
+            disqual_reason = "Freelancer self-pitch without tag"
+        elif re.search(r"^(?:built|i built|we built|i made|we made|i created|we created|introducing|announcing|showcase|show hn|my new)\b|\b(?:check out my|feedback on my saas|i made this|showcase|built an? (?:open[- ]source|tool|app|workflow|saas|dashboard|bot|script)|github included|repo in comments)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.965
+            disqual_reason = "Self-promotional project showcase or open-source repository"
+        elif re.search(r"\b(?:building in public|build in public|day \d+ of|month \d+ (?:day \d+ )?of|my journey|devlog|progress update|milestone reached)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.962
+            disqual_reason = "Building in public devlog or progress update"
+        elif re.search(r"\b(?:daily thread|weekly thread|monthly thread|what are you working on|discussion thread|megathread|pinned thread|community spotlight)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.960
+            disqual_reason = "Community discussion megathread"
+        elif re.search(r"\b(?:what'?s the (?:most|best)|how do you (?:handle|deal|solve)|what are your thoughts on|an update from|my story|story of how|ama\b|ask me anything)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.960
+            disqual_reason = "Community question, AMA, or personal story"
+        elif re.search(r"\b(?:i need a job|looking for guidance|what to do next|career advice|how to get hired|can't find a job|job hunt|struggling to find|burnt out|venting|need advice on my career)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.958
+            disqual_reason = "Job seeker or career advice inquiry"
+        elif re.search(r"\b(?:full-time\s+w-?2|w-?2\s+position|w-?2\s+employee|w-?2\s+only|corporate\s+role|benefits\s+package|401\s*k\s+match)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.960
+            disqual_reason = "Corporate W-2 employment, not freelance contract"
+        elif re.search(r"\b(?:raising (?:pre-seed|seed|round|\$|₹|funding|capital)|seeking (?:investors|angel|funding|capital)|pitch deck|pre-seed|seed round|series [a-c]|equity only|sweat equity)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.955
+            disqual_reason = "Investment solicitation or capital raising"
+        elif re.search(r"\b(?:virtual assistant|executive assistant|administrative support|admin assistant|administrative assistant|personal assistant|office assistant|customer support rep|data entry clerk)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.952
+            disqual_reason = "Administrative or general office support"
+        elif re.search(r"\b(?:cold\s+calling|appointment\s+setter|telemarketing|call\s+center|tour\s+guide|storage\s+host|maths?\s+tutor)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.950
+            disqual_reason = "Non-technical or physical/telemarketing task"
+        elif re.search(r"\b(?:someone fun to talk|looking for friends|friendship|chatting|lonely|dating|someone to chat)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.948
+            disqual_reason = "Casual or social conversation inquiry"
         elif re.search(r"\b(?:homework|assignment|classmate|exam problem|professor)\b", full_text):
             disqualified = True
             disqual_prob = 0.942
@@ -98,11 +146,14 @@ class TypeSafeJevClient:
 
         # 2. Evaluate Hiring Client Intent (noul question)
         hiring_signals = [
-            (r"\b(?:hiring|looking to hire|seeking|need to hire)\b", 0.35),
-            (r"\b(?:looking for (?:a |someone to |an? )?(?:developer|freelancer|consultant|specialist|expert|engineer|programmer))\b", 0.30),
-            (r"\b(?:willing to pay|paid gig|paid job|paid work|can pay|budget|hourly rate)\b", 0.25),
-            (r"\b(?:need help (?:automating|building|fixing|implementing|creating))\b", 0.20),
-            (r"\b(?:dm me|send dm|pm me|send your portfolio)\b", 0.15)
+            (r"^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b", 0.35),
+            (r"\b(?:we are hiring|i am hiring|currently hiring|looking to hire|need to hire|actively hiring|hiring for|hiring a|hiring an|seeking a|seeking an)\b", 0.35),
+            (r"\b(?:looking for (?:a |someone to |an? )?(?:developer|freelancer|consultant|specialist|expert|engineer|programmer|contractor|builder|coder|scripter))\b", 0.30),
+            (r"\b(?:need someone to (?:build|code|script|automate|scrape|fix|create|develop|integrate|sync|set up|write)|need (?:a )?(?:python|react|fullstack|ai|n8n|zapier|web)?\s*(?:script|bot|scraper|workflow|developer))\b", 0.30),
+            (r"\b(?:willing to pay|paid gig|paid job|paid work|can pay|budget|hourly rate|flat fee|fixed price|paying \$?\d+)\b", 0.25),
+            (r"\b(?:need help (?:automating|building|fixing|implementing|creating|setting up|scraping))\b", 0.20),
+            (r"\b(?:can anyone (?:build|develop|automate|fix|recommend a dev|code a script))\b", 0.18),
+            (r"\b(?:dm me|send (?:a )?dm|pm me|send your portfolio|send your github|drop your portfolio|quote me)\b", 0.15)
         ]
 
         base_intent = 0.05

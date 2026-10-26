@@ -289,6 +289,7 @@ async def get_telegram_settings(
         chat_id=tg.chat_id or settings.TELEGRAM_DEFAULT_CHAT_ID,
         min_lead_score=tg.min_lead_score,
         high_priority_only=tg.high_priority_only,
+        priority_filter=getattr(tg, "priority_filter", None) or ("high" if tg.high_priority_only else "medium_high"),
         include_ai_draft=tg.include_ai_draft,
         send_daily_market_report=tg.send_daily_market_report,
         quiet_hours_start=tg.quiet_hours_start,
@@ -324,8 +325,12 @@ async def update_telegram_settings(
         tg.is_enabled = req.is_enabled
     if req.min_lead_score is not None:
         tg.min_lead_score = req.min_lead_score
-    if req.high_priority_only is not None:
+    if req.priority_filter is not None:
+        tg.priority_filter = req.priority_filter
+        tg.high_priority_only = (req.priority_filter == "high")
+    elif req.high_priority_only is not None:
         tg.high_priority_only = req.high_priority_only
+        tg.priority_filter = "high" if req.high_priority_only else "medium_high"
     if req.include_ai_draft is not None:
         tg.include_ai_draft = req.include_ai_draft
     if req.send_daily_market_report is not None:

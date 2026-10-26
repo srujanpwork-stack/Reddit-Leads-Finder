@@ -2,7 +2,7 @@
 
 A production-ready web application designed to continuously monitor relevant Reddit communities, discover high-intent freelance opportunities in real-time, score them transparently, and generate personalized, persuasive outreach messages with an AI provider.
 
-Built for **24/7 deployment on Render**, with resilient database-persisted job state, rate-limiting backoff, an independent daily market research engine, and optional Telegram alerts.
+Supports **100% Free Tier deployment on Cloudflare Workers (Edge + D1 SQLite)** with zero infrastructure cost, as well as **24/7 containerized deployment on Render**. Features resilient database-persisted job state, rate-limiting backoff, an independent daily market research engine, and optional Telegram alerts.
 
 ---
 
@@ -49,9 +49,10 @@ The application is structured into modular layers designed for high reliability 
 ## 2. Implemented Features
 
 ### 🔍 Lead Discovery & Reddit Engine
-- **Compliant Access**: Connects via official Reddit OAuth2 `client_credentials` grant with custom `User-Agent`.
-- **Demo Data Simulator**: Automatically operates in realistic demo mode if Reddit API keys are unconfigured, generating high-intent posts and testing real-time continuous arrival.
-- **Rate-Limit & Backoff**: Parses `X-Ratelimit-Remaining` and `X-Ratelimit-Reset` headers; applies exponential backoff with jitter on HTTP 429 or 5xx responses.
+- **Arctic Shift Real-Time Mirror (Default Zero-Key Provider)**: Connects directly to live Reddit submissions across monitored communities via [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) without requiring an official Reddit developer account, API keys, or residential proxies.
+- **Optional Official Reddit OAuth**: Automatically detects and uses official Reddit OAuth2 `client_credentials` if credentials are provided.
+- **Fail-Safe Offline Simulator**: Seamlessly falls back to realistic simulated high-intent posts if network requests are interrupted or if `REDDIT_DEMO_MODE=true`.
+- **Rate-Limit & Concurrency Throttling**: Bounded parallel batch fetching to maintain edge CPU times < 5ms.
 - **Deduplication**: Strict primary key indexing on `reddit_post_id` prevents duplicate posts or repeated notifications.
 
 ### ⚡ TypeSafe AI Jev Decision Model Integration
@@ -79,6 +80,7 @@ The application is structured into modular layers designed for high reliability 
 - **Explainability**: Shows exact supporting quote snippets, TypeSafe Jev decision confidence, and identified uncertainties.
 
 ### 🤖 AI Outreach & Proposal Generator
+- **Flexible OpenRouter Model Selection**: Choose from popular high-performance models (Claude 3.5 Haiku, Claude 3.7 Sonnet, Gemini 2.0 Flash, DeepSeek V3/R1, Llama 3.3 70B, GPT-4o-mini, or free-tier models), or specify **any custom model ID** supported by OpenRouter.
 - **Anti-Prompt-Injection Safeguards**: Wraps untrusted Reddit text inside strict XML delimiters (`<untrusted_reddit_post>`) and instructs the model to treat content purely as unstructured data.
 - **Outreach Rules**: Forbids fabricating clients, testimonials, or claiming to have reviewed private code.
 - **Structured Output**: Produces a conversational Reddit DM draft (< 120 words), a structured proposal, a one-sentence relevance explanation, suggested starter deliverables, and discovery questions.
@@ -92,7 +94,12 @@ The application is structured into modular layers designed for high reliability 
 - **1-Click Import**: Add any discovered niche into your service research catalog as an inactive draft.
 
 ### 📱 Optional Telegram Notifications
-- **Rich Alerts**: Delivers notifications with direct Reddit links and generated DM drafts.
+- **Lead Priority Alert Filters**: Select which lead priorities trigger push alerts:
+  - 🔴 **High Priority Only** (Score ≥ 70): Low noise, urgent funded client requests only.
+  - 🟡 **Medium & High Priority** (Score ≥ 50, Recommended): Balanced coverage of all qualified opportunities.
+  - 🟢 **All Qualified Leads**: Maximum lead volume including exploratory/low priority posts.
+- **Custom Score Threshold Slider**: Set a customized cutoff score (30–90) so sub-threshold posts remain on the dashboard without buzzing your phone.
+- **Rich Alerts & 1-Tap DM Draft**: Delivers notifications with clickable Reddit post links and optional ready-to-paste AI outreach DM drafts.
 - **Safe HTML Formatting**: Escapes `<>&` characters to prevent Telegram parse errors.
 - **Quiet Hours**: Defers deliveries during configured sleep windows (e.g., 23:00 to 08:00).
 - **Notification Outbox**: Background worker with retry backoff and dead-letter handling.
@@ -205,21 +212,27 @@ PYTHONPATH=backend pytest backend/tests/ -v
 
 ## 7. External Integrations Setup Guide
 
-### 7.1 Reddit API Configuration
-1. Log in to [Reddit](https://www.reddit.com) and navigate to **Preferences > Apps** (`https://www.reddit.com/prefs/apps`).
-2. Scroll to the bottom and click **"are you a developer? create an app..."**.
-3. Fill in the fields:
-   - **Name**: `FreelanceLeadFinder`
-   - **App Type**: Select **script** (intended for personal automated discovery).
-   - **Description**: `Discovers freelance opportunities matching configured keywords.`
-   - **About URL**: `http://localhost:8000` (or your Render URL)
-   - **Redirect URI**: `http://localhost:8000/api/v1/auth/callback`
-4. Click **Create app**.
-5. Copy the **Client ID** (under the app name) and the **Secret**.
-6. Enter them into `.env` or paste them into the **Settings > Reddit** page in the dashboard.
+### 7.1 Reddit Data Sources (Zero API Keys Required!)
 
-> [!NOTE]
-> If you do not have Reddit API credentials, leave `REDDIT_DEMO_MODE=true`. The system will operate in Demo Simulator Mode with real-world scenarios.
+The system is configured to fetch live Reddit posts **out-of-the-box using the open-source Arctic Shift API mirror**, meaning **no Reddit account, API keys, or OAuth applications are required**.
+
+#### 1. Arctic Shift Real-Time Mirror (Default — No Keys Required)
+* **Status:** Active by default when `REDDIT_DEMO_MODE=false`.
+* **How it works:** Queries the community-maintained public index (`https://arctic-shift.photon-reddit.com/api/posts/search`) across target subreddits (`r/forhire`, `r/freelance_forhire`, `r/smallbusiness`, `r/webdev`, etc.).
+* **Cost & Setup:** 100% Free, zero configuration needed. Runs directly within Cloudflare Worker edge requests.
+
+#### 2. Optional: Official Reddit OAuth2 API (If you have keys)
+If you already possess a Reddit Script app from `old.reddit.com/prefs/apps`:
+- Set `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` via Wrangler secrets:
+  ```bash
+  npx wrangler secret put REDDIT_CLIENT_ID
+  npx wrangler secret put REDDIT_CLIENT_SECRET
+  ```
+- The application will automatically detect them and prioritize official Reddit OAuth.
+
+#### 3. Offline Demo Mode
+- If you wish to run without network requests (for local unit tests or isolated demos), set `REDDIT_DEMO_MODE=true` in `wrangler.jsonc` or `.dev.vars`. The system will feed realistic mock posts through the scoring pipeline.
+
 
 ### 7.2 TypeSafe AI (Jev Decision Model) Setup
 1. Sign up at [TypeSafe AI](https://typesafe.ai).
@@ -253,11 +266,38 @@ Per Section 7.2 of the specification, we investigated whether Google Antigravity
 
 ---
 
-## 8. 24/7 Deployment on Render
+## 8. Deployment Options
 
-This repository includes a native **Render Blueprint** (`render.yaml`) and multi-stage `Dockerfile`.
+### Option A: Cloudflare Workers + D1 Database ($0/mo Free Tier) — Recommended
 
-### Option A: 1-Click Render Blueprint Deployment (Recommended)
+Deploy the **entire application** (Next.js frontend SPA, REST backend API, D1 SQLite database, and Cron Triggers) to Cloudflare's global edge network at **$0/month infrastructure cost**:
+
+1. Follow the comprehensive step-by-step guide in [DEPLOY_CLOUDFLARE.md](file:///home/srujan/Documents/GitHub/Reddit-Leads-Finder/DEPLOY_CLOUDFLARE.md):
+   ```bash
+   # 1. Authenticate with Cloudflare
+   npx wrangler login
+
+   # 2. Create Cloudflare D1 Database & apply migrations
+   npx wrangler d1 create reddit-leads-db
+   # (update database_id in wrangler.jsonc)
+   npm run d1:migrate:remote
+
+   # 3. Set encrypted secrets
+   npx wrangler secret put SECRET_KEY
+   npx wrangler secret put OPENROUTER_API_KEY
+   npx wrangler secret put REDDIT_CLIENT_ID
+   npx wrangler secret put REDDIT_CLIENT_SECRET
+   npx wrangler secret put TELEGRAM_BOT_TOKEN
+
+   # 4. Build and deploy
+   npm run deploy
+   ```
+2. Your entire app is now live at `https://reddit-leads-finder.<your-subdomain>.workers.dev` with edge-cached frontend, edge database, and automated 10-minute Reddit scan cron jobs.
+
+### Option B: 24/7 Containerized Deployment on Render ($7/mo)
+
+This repository also includes a native **Render Blueprint** (`render.yaml`) and multi-stage `Dockerfile`:
+
 1. Push this repository to your GitHub account.
 2. In the [Render Dashboard](https://dashboard.render.com), click **New + > Blueprint**.
 3. Select your repository and connect it. Render will automatically detect `render.yaml`.

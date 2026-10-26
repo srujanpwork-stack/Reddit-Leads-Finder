@@ -60,6 +60,27 @@ export default function LeadsFeedPage() {
     loadLeads();
   }, [selectedServiceId, selectedSubreddit, selectedPriority, selectedStatus, minScore]);
 
+  // Support deep-linking to a specific lead from Telegram alerts or external links (?lead=ID or ?lead_id=ID)
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const targetParam = params.get("lead") || params.get("lead_id");
+      if (targetParam) {
+        const targetId = parseInt(targetParam, 10);
+        if (!isNaN(targetId)) {
+          const found = leads.find((l) => l.id === targetId);
+          if (found) {
+            setSelectedLead(found);
+          } else if (!isLoading) {
+            api.getLead(targetId).then((lead) => {
+              if (lead) setSelectedLead(lead);
+            }).catch((e) => console.warn("Failed to load deep-linked lead:", e));
+          }
+        }
+      }
+    }
+  }, [leads, isLoading]);
+
   // Extract unique subreddits from leads
   const subreddits = Array.from(new Set(leads.map((l) => l.post.subreddit))).filter(Boolean);
 

@@ -81,6 +81,70 @@ class RedditClient:
         except Exception as e:
             logger.debug(f"Could not parse rate limit headers: {e}")
 
+    async def _fetch_from_arctic_shift(
+        self,
+        subreddits: List[str],
+        limit: int = 25
+    ) -> Tuple[List[Dict[str, Any]], Optional[str], Dict[str, Any]]:
+        """Fetches real-time public Reddit posts via Arctic Shift API without requiring API keys."""
+        scan_meta = {
+            "mode": "arctic_shift_live",
+            "examined_count": 0,
+            "rate_limit_remaining": 100,
+            "error": None
+        }
+        target_subs = subreddits[:5] if subreddits else ["forhire", "freelance_forhire", "smallbusiness", "webdev"]
+        limit_per_sub = max(3, limit // len(target_subs))
+        all_posts = []
+        seen_ids = set()
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            for sub in target_subs:
+                try:
+                    url = f"https://arctic-shift.photon-reddit.com/api/posts/search?subreddit={sub}&limit={limit_per_sub}"
+                    headers = {"User-Agent": "Mozilla/5.0 (compatible; FreelanceLeadFinder/1.0)"}
+                    resp = await client.get(url, headers=headers)
+                    if resp.status_code == 200:
+                        data = resp.json().get("data", [])
+                        for p in data:
+                            pid = p.get("id")
+                            if not pid or pid in seen_ids:
+                                continue
+                            seen_ids.add(pid)
+                            created_utc = p.get("created_utc", time.time())
+                            created_dt = datetime.fromtimestamp(created_utc, tz=timezone.utc)
+                            body_text = p.get("selftext", "")
+                            if body_text in ("[removed]", "[deleted]"):
+                                body_text = ""
+                            all_posts.append({
+                                "reddit_post_id": pid if pid.startswith("t3_") else f"t3_{pid}",
+                                "title": p.get("title", ""),
+                                "body": body_text,
+                                "subreddit": p.get("subreddit", sub),
+                                "url": f"https://www.reddit.com{p.get('permalink', '')}",
+                                "permalink": p.get("permalink", f"/r/{sub}/comments/{pid}/"),
+                                "author": p.get("author", "[deleted]"),
+                                "post_created_at": created_dt,
+                                "discovered_at": datetime.now(timezone.utc),
+                                "score": p.get("score", 1),
+                                "num_comments": p.get("num_comments", 0),
+                                "is_deleted": p.get("selftext") in ("[removed]", "[deleted]"),
+                                "raw_metadata": {
+                                    "source": "arctic_shift",
+                                    "upvote_ratio": p.get("upvote_ratio", 1.0),
+                                    "link_flair_text": p.get("link_flair_text")
+                                }
+                            })
+                except Exception as e:
+                    logger.warning(f"Arctic Shift request failed for r/{sub}: {e}")
+
+        if all_posts:
+            all_posts.sort(key=lambda x: x["post_created_at"], reverse=True)
+            scan_meta["examined_count"] = len(all_posts)
+            return all_posts[:limit], None, scan_meta
+        
+        return [], None, scan_meta
+
     async def fetch_recent_posts(
         self,
         subreddits: List[str],
@@ -92,20 +156,33 @@ class RedditClient:
         Returns: (posts_list, next_after_cursor, scan_metadata)
         """
         scan_meta = {
-            "mode": "demo" if self.demo_mode else "live",
+            "mode": "demo" if self.demo_mode else ("live" if self.is_live_configured else "arctic_shift_live"),
             "examined_count": 0,
             "rate_limit_remaining": self.rate_limit_remaining,
             "error": None
         }
 
-        # Handle Demo Mode
-        if self.demo_mode or not self.is_live_configured:
-            # Deliver structured realistic demo posts
+        # 1. Handle Explicit Demo Mode
+        if self.demo_mode:
             posts = generate_demo_posts(count=min(limit, 10))
             scan_meta["examined_count"] = len(posts)
+            scan_meta["mode"] = "demo"
             return posts, "demo_cursor_next", scan_meta
 
-        # Live Reddit API Request
+        # 2. Live Arctic Shift Mode (when official OAuth keys are absent)
+        if not self.is_live_configured:
+            try:
+                posts, next_after, arctic_meta = await self._fetch_from_arctic_shift(subreddits, limit)
+                if posts:
+                    return posts, next_after, arctic_meta
+            except Exception as e:
+                logger.warning(f"Arctic Shift fetch failed, falling back to demo mode: {e}")
+                scan_meta["error"] = str(e)
+
+            # If not in demo mode, do not inject fake demo posts into live feeds
+            return [], None, scan_meta
+
+        # 3. Live Official Reddit OAuth API Request
         token = await self._ensure_token()
         if not token:
             scan_meta["error"] = "Failed to obtain Reddit OAuth access token. Check credentials."

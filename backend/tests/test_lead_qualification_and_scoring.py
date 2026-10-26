@@ -82,6 +82,69 @@ def test_keyword_matching_and_exclusions():
     assert eligible is True
     assert reason is None
 
+    # 5. Project showcase / open source share
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="Built an open-source n8n workflow to spot startups [GitHub Included]",
+        body="Check out my workflow repository.",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert "showcase" in reason.lower() or "open-source" in reason.lower()
+
+    # 6. Corporate W-2 recruiter job
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="[Hiring] Client Engagement Administrator — Remote — $75k–$80k/year, full-time W-2",
+        body="Corporate role with 401k match and health benefits.",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert "corporate w-2" in reason.lower()
+
+    # 7. Megathread
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="Monday Daily Thread: Project ideas!",
+        body="Share what you are working on today in python.",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert "megathread" in reason.lower() or "community discussion" in reason.lower()
+
+    # 8. Devlog / Build in public
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="Month 1 Day 1 of Building My app",
+        body="Building in public my new python saas.",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert "building in public" in reason.lower() or "devlog" in reason.lower()
+
+    # 9. Untagged freelancer pitch
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="Is your Zapier bill over $500/month? I'll cut it by 90%",
+        body="Let me build a custom python script to replace zapier.",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert "freelancer self-pitch" in reason.lower()
+
+    # 10. Job seeker / career advice
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="I need a job and don’t know what to do next",
+        body="Looking for career advice on python jobs.",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert "job seeker" in reason.lower() or "career advice" in reason.lower()
+
+    # 11. Casual chat
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="Need someone fun to talk? DM me",
+        body="Just looking for friends to chat about python.",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert "casual or social" in reason.lower()
+
 
 def test_lead_scoring_and_priority_bands():
     """Test 3 & 4: Multi-factor explainable scoring and priority bands."""
@@ -135,6 +198,17 @@ def test_lead_scoring_and_priority_bands():
     assert low_score_res["total_score"] < 50
     assert low_score_res["priority"] == "low"
     assert len(low_score_res["score_explanation"]["uncertainties"]) > 0
+
+    # Unmatched non-technical post
+    mismatch_res = LeadScoringEngine.score_post(
+        title="[Hiring] Looking for student guide in Denver for a full day",
+        body="Need someone to guide us around town, paying $150 cash.",
+        subreddit="forhire",
+        post_created_at=now,
+        service=service
+    )
+    assert mismatch_res["total_score"] <= 30
+    assert mismatch_res["priority"] == "low"
 
 
 def test_recency_score_decay():
