@@ -153,8 +153,9 @@ export class ScoringEngine {
     subreddit: string,
     typesafeApiKey?: string,
     typesafeBaseUrl: string = "https://api.typesafe.ai/v1"
-  ): Promise<{ eligible: boolean; reason: string | null; decision: JevDecision }> {
+  ): Promise<{ eligible: boolean; reason: string | null; decision: JevDecision; error?: string | null }> {
     const fullText = `${title} ${body}`.toLowerCase();
+    let apiError: string | null = null;
 
     // Check if live TypeSafe API key is configured
     if (typesafeApiKey && typesafeApiKey.trim()) {
@@ -166,34 +167,58 @@ export class ScoringEngine {
             "Authorization": `Bearer ${typesafeApiKey.trim()}`
           },
           body: JSON.stringify({
-            title,
-            body: body.slice(0, 2000),
-            subreddit
+            model: "jev-latest",
+            state: {
+              title: title.slice(0, 500),
+              body: (body || "").slice(0, 2000),
+              subreddit
+            },
+            questions: {
+              is_hiring_client: {
+                type: "noul",
+                instructions: "Is the author an individual or business seeking to hire, contract, or pay for freelance development, automation, or technical help?"
+              },
+              is_disqualified: {
+                type: "noul",
+                instructions: "Is this post self-promotional (e.g. [FOR HIRE]), student homework, or unpaid?"
+              }
+            }
           })
         });
 
         if (resp.ok) {
           const data: any = await resp.json();
+          const results = data?.results || {};
+          const isHiringVal = results?.is_hiring_client?.value ?? true;
+          const isHiringProb = results?.is_hiring_client?.probability ?? 0.8;
+          const isDisqualVal = results?.is_disqualified?.value ?? false;
+          const isDisqualProb = results?.is_disqualified?.probability ?? 0.1;
+
           const decision: JevDecision = {
-            is_hiring_client: data.is_hiring_client ?? 0.8,
-            is_disqualified: data.is_disqualified ?? 0.1,
-            disqualification_reason: data.disqualification_reason || null,
-            subreddit_suitability: data.subreddit_suitability || "direct_hiring_market",
-            buying_intent_score: data.buying_intent_score ?? 75,
-            urgency: data.urgency || "standard",
-            confidence: data.confidence ?? 0.9,
-            key_phrases: data.key_phrases || []
+            is_hiring_client: isHiringProb,
+            is_disqualified: isDisqualProb,
+            disqualification_reason: results?.is_disqualified?.reason || null,
+            subreddit_suitability: results?.subreddit_suitability?.value || "direct_hiring_market",
+            buying_intent_score: results?.buying_intent_score?.value ?? 75,
+            urgency: results?.urgency?.value || "standard",
+            confidence: results?.is_hiring_client?.confidence ?? 0.9,
+            key_phrases: []
           };
 
-          if (decision.is_disqualified > 0.65) {
-            return { eligible: false, reason: decision.disqualification_reason || "Disqualified by TypeSafe Jev", decision };
+          if (isDisqualVal || decision.is_disqualified > 0.65) {
+            return { eligible: false, reason: decision.disqualification_reason || "Disqualified by TypeSafe Jev", decision, error: null };
           }
-          if (decision.is_hiring_client < 0.35) {
-            return { eligible: false, reason: "Low hiring intent probability from TypeSafe Jev", decision };
+          if (!isHiringVal || decision.is_hiring_client < 0.35) {
+            return { eligible: false, reason: "Low hiring intent probability from TypeSafe Jev", decision, error: null };
           }
-          return { eligible: true, reason: null, decision };
+          return { eligible: true, reason: null, decision, error: null };
+        } else {
+          const errText = await resp.text();
+          apiError = `TypeSafe Jev HTTP ${resp.status}: ${errText.slice(0, 100)}`;
+          console.warn(apiError);
         }
-      } catch (err) {
+      } catch (err: any) {
+        apiError = `TypeSafe Jev network error: ${err.message || String(err)}`;
         console.warn("TypeSafe live API request failed, using calibrated simulation:", err);
       }
     }
@@ -231,13 +256,13 @@ export class ScoringEngine {
     };
 
     if (decision.is_disqualified > 0.65) {
-      return { eligible: false, reason: decision.disqualification_reason, decision };
+      return { eligible: false, reason: decision.disqualification_reason, decision, error: apiError };
     }
     if (decision.is_hiring_client < 0.35) {
-      return { eligible: false, reason: "Insufficient client hiring intent", decision };
+      return { eligible: false, reason: "Insufficient client hiring intent", decision, error: apiError };
     }
 
-    return { eligible: true, reason: null, decision };
+    return { eligible: true, reason: null, decision, error: apiError };
   }
 
   /**

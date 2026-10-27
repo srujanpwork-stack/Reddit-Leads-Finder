@@ -43,6 +43,7 @@ export interface ProposalResult {
   completion_tokens: number;
   cost: number;
   model_used: string;
+  error?: string | null;
 }
 
 export class ProposalGenerator {
@@ -59,6 +60,7 @@ export class ProposalGenerator {
   ): Promise<ProposalResult> {
     const apiKey = apiKeyOverride || env.OPENROUTER_API_KEY;
     const chosenModel = model || env.DEFAULT_MODEL_PROPOSAL || "deepseek/deepseek-chat";
+    let lastError: string | null = null;
 
     if (apiKey && apiKey.trim()) {
       try {
@@ -151,11 +153,20 @@ Please draft the outreach message and structured proposal according to the syste
               cost,
               model_used: chosenModel
             };
+          } else {
+            lastError = `OpenRouter response missing required JSON fields: ${content.slice(0, 100)}`;
           }
+        } else {
+          const errText = await resp.text();
+          lastError = `OpenRouter HTTP ${resp.status}: ${errText.slice(0, 120)}`;
+          console.warn(lastError);
         }
-      } catch (err) {
+      } catch (err: any) {
+        lastError = `OpenRouter network error: ${err.message || String(err)}`;
         console.warn("OpenRouter generation failed, falling back to heuristic draft:", err);
       }
+    } else {
+      lastError = "OpenRouter API key is not configured";
     }
 
     // Calibrated Heuristic Fallback (Zero Hallucination, Instant, Free)
@@ -164,7 +175,8 @@ Please draft the outreach message and structured proposal according to the syste
       prompt_tokens: 0,
       completion_tokens: 0,
       cost: 0.0,
-      model_used: "heuristic-fallback-v1"
+      model_used: "heuristic-fallback-v1",
+      error: lastError
     };
   }
 

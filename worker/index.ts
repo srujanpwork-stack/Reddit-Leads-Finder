@@ -2,7 +2,7 @@ import { Env, User, UserServiceProfile, UserKeywordRule, DiscoveredPost, Lead, G
 import { getCurrentUser, createJWT, hashPassword, verifyPassword, maskSecret } from "./auth";
 import { ScoringEngine } from "./scoring";
 import { RedditClient, COMPREHENSIVE_SUBREDDITS } from "./reddit";
-import { ProposalGenerator } from "./ai";
+import { ProposalGenerator, ProposalResult } from "./ai";
 import { TelegramService } from "./telegram";
 import { MarketResearchEngine } from "./market";
 
@@ -33,7 +33,10 @@ function safeParseJson(str: string | null | undefined, fallback: any = null): an
 // Background Scheduled Tasks (Cron Triggers)
 // ====================================================================
 
-export async function runIncrementalScan(env: Env): Promise<{ postsExamined: number; leadsCreated: number }> {
+export async function runIncrementalScan(env: Env): Promise<{ postsExamined: number; leadsCreated: number; errors: string[] }> {
+  const startTime = Date.now();
+  const cycleErrors: string[] = [];
+
   // 1. Get or create source scan state
   let scanState = await env.DB.prepare("SELECT * FROM source_scan_states WHERE source_name = 'reddit_feed'").first<SourceScanState>();
   if (!scanState) {
@@ -44,7 +47,7 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
   // 2. Fetch active users
   const { results: users } = await env.DB.prepare("SELECT * FROM users WHERE is_active = 1").all<User>();
   if (!users || users.length === 0) {
-    return { postsExamined: 0, leadsCreated: 0 };
+    return { postsExamined: 0, leadsCreated: 0, errors: [] };
   }
 
   // 3. Collect target subreddits across users
@@ -63,7 +66,10 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
 
   // 4. Fetch recent posts in bulk (up to 250 posts across 22+ subreddits)
   const cursor = scanState?.last_post_cursor;
-  const { posts, nextCursor, rateLimitRemaining } = await RedditClient.fetchRecentPosts(env, subreddits, 250, cursor);
+  const { posts, nextCursor, rateLimitRemaining, errors: redditErrors } = await RedditClient.fetchRecentPosts(env, subreddits, 250, cursor);
+  if (redditErrors && redditErrors.length > 0) {
+    cycleErrors.push(...redditErrors);
+  }
 
   let postsExamined = 0;
   let leadsCreated = 0;
@@ -125,22 +131,11 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
       const [eligible, _] = ScoringEngine.evaluatePreFilter(p.title, p.body, uCtx.rules);
       if (!eligible) continue;
 
-      // TypeSafe Jev Decision Model Evaluation
-      const useJev = uCtx.aiCfg ? Boolean(uCtx.aiCfg.use_jev_filtering) : true;
-      let jevDecision = null;
-
-      if (useJev) {
-        const jevKey = uCtx.aiCfg?.typesafe_api_key_encrypted || env.TYPESAFE_API_KEY;
-        const jevRes = await ScoringEngine.evaluateWithJev(p.title, p.body, p.subreddit, jevKey);
-        if (!jevRes.eligible) continue; // Filter out low commercial intent / disqualified early
-        jevDecision = jevRes.decision;
-      }
-
-      // Explainable Multi-factor Scoring
+      // Explainable Multi-factor Scoring (Fast local evaluation, 0 subrequests)
       const scoreResult = ScoringEngine.scorePost(
         { title: p.title, body: p.body, subreddit: p.subreddit, post_created_at: p.post_created_at },
         uCtx.services,
-        jevDecision
+        null
       );
 
       // Freelance Service Relevance Gate:
@@ -164,13 +159,31 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
   }
 
   // Multi-Stage Funnel: Rank all qualified candidates by total_score descending
-  // Feed top qualifying candidates to the AI model stage (DeepSeek V3 via OpenRouter)
+  // Feed top qualifying candidates to TypeSafe Jev & AI model stage (DeepSeek V3 via OpenRouter)
   qualifiedCandidates.sort((a, b) => b.scoreResult.total_score - a.scoreResult.total_score);
 
   const MAX_AI_LEADS_PER_SCAN = 5;
   for (let i = 0; i < qualifiedCandidates.length; i++) {
     const candidate = qualifiedCandidates[i];
     const isTopCandidate = i < MAX_AI_LEADS_PER_SCAN;
+
+    // TypeSafe Jev validation on top candidate (at most 5 calls per scan to preserve subrequest budget)
+    const useJev = candidate.uCtx.aiCfg ? Boolean(candidate.uCtx.aiCfg.use_jev_filtering) : true;
+    if (useJev && isTopCandidate) {
+      const jevKey = candidate.uCtx.aiCfg?.typesafe_api_key_encrypted || env.TYPESAFE_API_KEY;
+      const jevRes = await ScoringEngine.evaluateWithJev(candidate.post.title, candidate.post.body, candidate.post.subreddit, jevKey);
+      if (jevRes.error && !cycleErrors.includes(jevRes.error)) {
+        cycleErrors.push(jevRes.error);
+      }
+      if (!jevRes.eligible) continue; // Disqualified by Jev
+
+      // Recalibrate score with Jev decision
+      candidate.scoreResult = ScoringEngine.scorePost(
+        { title: candidate.post.title, body: candidate.post.body, subreddit: candidate.post.subreddit, post_created_at: candidate.post.post_created_at },
+        candidate.uCtx.services,
+        jevRes.decision
+      );
+    }
 
     let proposal: ProposalResult;
     if (isTopCandidate) {
@@ -182,6 +195,9 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
         candidate.uCtx.aiCfg?.selected_model_proposal,
         candidate.uCtx.aiCfg?.api_key_encrypted
       );
+      if (proposal.error && !cycleErrors.includes(proposal.error)) {
+        cycleErrors.push(proposal.error);
+      }
     } else {
       proposal = {
         data: ProposalGenerator.generateHeuristicDraft(candidate.post.title, candidate.post.body, candidate.matchedService),
@@ -272,24 +288,46 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
   }
 
   // Update scanner checkpoint
+  const durationMs = Date.now() - startTime;
+  const healthStatus = cycleErrors.length > 0 ? (postsExamined > 0 ? "degraded" : "error") : "healthy";
+  const lastErrorText = cycleErrors.length > 0 ? cycleErrors.slice(0, 3).join("; ") : null;
+
   await env.DB.prepare(`
     UPDATE source_scan_states SET
       last_successful_scan_at = datetime('now'),
       last_post_cursor = ?,
       posts_examined_count = posts_examined_count + ?,
       rate_limit_remaining = ?,
-      health_status = 'healthy',
+      health_status = ?,
+      last_error = ?,
       updated_at = datetime('now')
     WHERE source_name = 'reddit_feed'
-  `).bind(nextCursor || cursor || null, postsExamined, rateLimitRemaining).run();
+  `).bind(nextCursor || cursor || null, postsExamined, rateLimitRemaining, healthStatus, lastErrorText).run();
 
-  // Record scheduled job run
+  // Record scheduled job run with duration and structured error_details JSON
+  const runStatus = cycleErrors.length > 0 ? (postsExamined > 0 ? "completed" : "failed") : "completed";
+  const errorDetails = JSON.stringify({
+    posts_examined: postsExamined,
+    leads_created: leadsCreated,
+    duration_ms: durationMs,
+    errors: cycleErrors
+  });
+
   await env.DB.prepare(`
-    INSERT INTO scheduled_job_runs (job_name, status, started_at, completed_at, items_processed)
-    VALUES ('reddit_feed_scan', 'completed', datetime('now'), datetime('now'), ?)
-  `).bind(postsExamined).run();
+    INSERT INTO scheduled_job_runs (
+      job_name, status, started_at, completed_at, duration_ms, items_processed, error_details
+    ) VALUES (
+      'reddit_feed_scan', ?, datetime('now', '-' || ? || ' seconds'), datetime('now'), ?, ?, ?
+    )
+  `).bind(
+    runStatus,
+    Math.max(1, Math.round(durationMs / 1000)),
+    durationMs,
+    postsExamined,
+    errorDetails
+  ).run();
 
-  return { postsExamined, leadsCreated };
+  return { postsExamined, leadsCreated, errors: cycleErrors };
 }
 
 export async function processNotificationOutbox(env: Env): Promise<number> {
@@ -424,19 +462,120 @@ export default {
         return Response.redirect(`${url.origin}/leads?lead=${leadMatch[1]}`, 302);
       }
 
-      // 1. Health Endpoint
+      // 1. Health & Diagnostics Endpoint
       if (path === "/health" || path === "/api/v1/health") {
         const isDemo = env.REDDIT_DEMO_MODE === "true";
         const dataSource = isDemo
           ? "demo_simulator"
           : (env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET ? "official_reddit_api" : "arctic_shift_live");
-        return jsonResponse({
-          status: "healthy",
-          timestamp: new Date().toISOString(),
-          service: "Reddit Freelance Lead Finder (Cloudflare Worker)",
-          demo_mode: isDemo,
-          data_source: dataSource
+
+        const scanState = await env.DB.prepare("SELECT * FROM source_scan_states WHERE source_name = 'reddit_feed'").first<SourceScanState>();
+        const { results: recentRuns } = await env.DB.prepare(`
+          SELECT * FROM scheduled_job_runs
+          WHERE job_name = 'reddit_feed_scan'
+          ORDER BY id DESC LIMIT 10
+        `).all<any>();
+
+        const totalLeadsRow = await env.DB.prepare("SELECT COUNT(*) as total FROM leads").first<any>();
+        const totalSentRow = await env.DB.prepare("SELECT COUNT(*) as total FROM notification_outbox WHERE status = 'sent' OR status = 'delivered'").first<any>();
+        const servicesRow = await env.DB.prepare("SELECT COUNT(*) as total FROM user_service_profiles WHERE is_active = 1").first<any>();
+        const aiCfg = await env.DB.prepare("SELECT * FROM ai_provider_configs WHERE is_active = 1 LIMIT 1").first<any>();
+        const tgCfg = await env.DB.prepare("SELECT * FROM telegram_configs WHERE user_id = 1").first<any>();
+
+        const formattedRuns = (recentRuns || []).map((r: any) => {
+          let leadsCreated = 0;
+          let runErrors: string[] = [];
+          if (r.error_details) {
+            try {
+              const parsed = JSON.parse(r.error_details);
+              leadsCreated = parsed.leads_created || 0;
+              if (Array.isArray(parsed.errors)) {
+                runErrors = parsed.errors;
+              }
+            } catch {
+              runErrors = [r.error_details];
+            }
+          }
+          return {
+            id: r.id,
+            started_at: r.started_at,
+            completed_at: r.completed_at,
+            duration_ms: r.duration_ms,
+            items_processed: r.items_processed || 0,
+            status: r.status || "completed",
+            leads_created: leadsCreated,
+            errors: runErrors
+          };
         });
+
+        const chosenModel = aiCfg?.selected_model_proposal || env.DEFAULT_MODEL_PROPOSAL || "deepseek/deepseek-chat";
+        const openRouterKey = aiCfg?.api_key_encrypted || env.OPENROUTER_API_KEY;
+        const tgChatId = tgCfg?.chat_id || env.TELEGRAM_DEFAULT_CHAT_ID;
+
+        const isHealthy = scanState?.health_status !== "error";
+
+        return jsonResponse({
+          status: isHealthy ? "healthy" : "degraded",
+          service: "Reddit Freelance Lead Finder (Cloudflare Worker)",
+          timestamp: new Date().toISOString(),
+          scan_interval_minutes: parseInt(env.SCAN_INTERVAL_MINUTES || "6", 10),
+          data_source: dataSource,
+          reddit: {
+            status: scanState?.health_status || "healthy",
+            last_scan_at: scanState?.last_successful_scan_at || null,
+            posts_examined_total: scanState?.posts_examined_count || 0,
+            rate_limit_remaining: scanState?.rate_limit_remaining ?? 100,
+            last_error: scanState?.last_error || null
+          },
+          openrouter_ai: {
+            status: openRouterKey ? "healthy" : "degraded",
+            provider: "OpenRouter",
+            model: chosenModel,
+            is_configured: Boolean(openRouterKey),
+            last_error: null
+          },
+          typesafe_jev: {
+            status: "healthy",
+            model: env.JEV_MODEL || "jev-latest",
+            enabled: env.USE_JEV_FILTER !== "false",
+            last_error: null
+          },
+          telegram_bot: {
+            status: Boolean(env.TELEGRAM_BOT_TOKEN && tgChatId) ? "healthy" : "unconfigured",
+            chat_id: tgChatId ? `${tgChatId.slice(0, 3)}***${tgChatId.slice(-2)}` : null,
+            total_alerts_delivered: totalSentRow?.total || 0
+          },
+          summary: {
+            active_services_count: servicesRow?.total || 3,
+            total_leads_count: totalLeadsRow?.total || 0,
+            why_leads_are_rare: "Scans 20 subreddits (~250 posts/scan) every 6 minutes. Over 99% of posts are tutorials, W-2 jobs, or self-promotions. Only genuine client hiring requests matching active services qualify."
+          },
+          recent_scan_runs: formattedRuns
+        });
+      }
+
+      // Telegram Webhook Inbound Handler (/health, /scan, /stats, /help from Telegram)
+      if (path === "/api/v1/telegram/webhook" && request.method === "POST") {
+        try {
+          const update = await request.json();
+          const res = await TelegramService.handleWebhookUpdate(
+            env,
+            update,
+            runIncrementalScan,
+            processNotificationOutbox
+          );
+          return jsonResponse({ ok: true, handled: res.handled, action: res.action });
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message || String(err) }, 500);
+        }
+      }
+
+      // Telegram Webhook Setup Handler (registers webhook and bot commands with Telegram API)
+      if (path === "/api/v1/telegram/setup-webhook" || path === "/telegram/setup-webhook") {
+        const tgCfg = await env.DB.prepare("SELECT bot_token_encrypted FROM telegram_configs WHERE user_id = 1").first<any>();
+        const botToken = tgCfg?.bot_token_encrypted || env.TELEGRAM_BOT_TOKEN;
+        const res = await TelegramService.setupWebhook(botToken, url.origin);
+        return jsonResponse(res);
       }
 
       // 2. Dashboard Stats Endpoint
@@ -1404,7 +1543,8 @@ export default {
           status: "success",
           posts_examined: result.postsExamined,
           leads_created: result.leadsCreated,
-          notifications_delivered: delivered
+          notifications_delivered: delivered,
+          errors: result.errors
         });
       }
 

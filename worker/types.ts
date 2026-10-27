@@ -260,3 +260,14 @@ export interface NotificationOutbox {
   error_message: string | null;
   created_at: string;
 }
+
+export interface ScheduledJobRun {
+  id: number;
+  job_name: string;
+  status: string;
+  started_at: string;
+  completed_at: string | null;
+  duration_ms: number | null;
+  items_processed: number;
+  error_details: string | null;
+}

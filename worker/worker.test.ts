@@ -277,6 +277,66 @@ async function runTests() {
   assert.equal(shouldNotify("low", 45, 30, "all"), true, "Low priority score >= 30 should match 'all' filter");
   assert.equal(shouldNotify("low", 25, 30, "all"), false, "Score below minScore should NOT notify even under 'all' filter");
 
+  // Health Message Formatting Test
+  const sampleHealthMsg = TelegramService.formatHealthMessage({
+    timestamp: "Mon, 27 Oct 2026 12:00:00 GMT",
+    scanIntervalMinutes: 6,
+    reddit: {
+      status: "healthy",
+      lastScanAt: "2026-10-27 11:54:00",
+      postsExaminedTotal: 2500,
+      lastError: null
+    },
+    ai: {
+      status: "healthy",
+      provider: "OpenRouter",
+      model: "deepseek/deepseek-chat",
+      isConfigured: true,
+      lastError: null
+    },
+    jev: {
+      status: "healthy",
+      model: "jev-latest",
+      enabled: true,
+      lastError: null
+    },
+    telegram: {
+      status: "healthy",
+      chatId: "8042942082",
+      totalSent: 5
+    },
+    recentRuns: [
+      {
+        id: 10,
+        startedAt: "2026-10-27T11:54:00Z",
+        completedAt: "2026-10-27T11:54:03Z",
+        durationMs: 3200,
+        itemsProcessed: 248,
+        status: "completed",
+        leadsCreated: 0,
+        errorSummary: null
+      },
+      {
+        id: 9,
+        startedAt: "2026-10-27T11:48:00Z",
+        completedAt: "2026-10-27T11:48:04Z",
+        durationMs: 4100,
+        itemsProcessed: 252,
+        status: "completed",
+        leadsCreated: 1,
+        errorSummary: null
+      }
+    ],
+    activeServicesCount: 3,
+    totalLeadsCount: 15
+  });
+
+  assert(sampleHealthMsg.includes("Health Report"), "Health message must include title");
+  assert(sampleHealthMsg.includes("Every 6 minutes"), "Must include 6-minute schedule");
+  assert(sampleHealthMsg.includes("deepseek/deepseek-chat"), "Must mention DeepSeek model");
+  assert(sampleHealthMsg.includes("248 posts"), "Must render itemsProcessed");
+  assert(sampleHealthMsg.includes("Past 10 Scan Cycles"), "Must include past 10 cycles section");
+
   console.log("   ✔ Telegram tests passed!\n");
 
   // 5. Reddit Client & Arctic Shift Tests

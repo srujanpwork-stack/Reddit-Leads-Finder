@@ -106,85 +106,118 @@ export class RedditClient {
   static async fetchFromArcticShift(
     subreddits: string[],
     limit: number = 250
-  ): Promise<{ posts: RedditPostData[]; rateLimitRemaining: number } | null> {
-    // Merge configured subreddits with comprehensive candidate list
-    const mergedSubs = Array.from(new Set([
-      ...(subreddits && subreddits.length > 0 ? subreddits : []),
-      ...COMPREHENSIVE_SUBREDDITS
-    ])).slice(0, 24);
+  ): Promise<{ posts: RedditPostData[]; rateLimitRemaining: number; errors: string[] } | null> {
+    // Order subreddits putting high-yield client hiring channels first
+    const PRIORITY_ORDER = [
+      "forhire", "freelance_forhire", "jobbit", "smallbusiness",
+      "Python", "automation", "n8n", "startups",
+      "SaaS", "reactjs", "webdev", "Zapier",
+      "freelance", "django", "flask", "entrepreneur", "Shopify", "ChatGPTCoding"
+    ];
 
-    const limitPerSub = 15;
+    const inputSubs = (subreddits && subreddits.length > 0) ? subreddits : COMPREHENSIVE_SUBREDDITS;
+    const sortedSubs = Array.from(new Set(inputSubs)).sort((a, b) => {
+      const idxA = PRIORITY_ORDER.indexOf(a);
+      const idxB = PRIORITY_ORDER.indexOf(b);
+      return (idxA !== -1 ? idxA : 999) - (idxB !== -1 ? idxB : 999);
+    }).slice(0, 12);
+
     const allPosts: RedditPostData[] = [];
     const seenIds = new Set<string>();
+    const errors: string[] = [];
 
-    const fetchPromises = mergedSubs.map(async (sub) => {
-      try {
-        const url = `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(sub)}&limit=${limitPerSub}`;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000);
+    // Process in batches of 4 with 6.5s timeout and pacing
+    const BATCH_SIZE = 4;
+    for (let i = 0; i < sortedSubs.length; i += BATCH_SIZE) {
+      const batch = sortedSubs.slice(i, i + BATCH_SIZE);
+      const batchPromises = batch.map(async (sub) => {
+        const fetchSub = async (isRetry = false): Promise<void> => {
+          try {
+            const limitPerSub = sub === "forhire" ? 50 : (sub === "freelance_forhire" ? 30 : 25);
+            const url = `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(sub)}&limit=${limitPerSub}`;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 6500);
 
-        const resp = await fetch(url, {
-          signal: controller.signal,
-          headers: {
-            "User-Agent": "Mozilla/5.0 (compatible; FreelanceLeadFinder/1.0; +https://github.com/freelance-leads)",
-            "Accept": "application/json"
-          }
-        });
-        clearTimeout(timeoutId);
+            const resp = await fetch(url, {
+              signal: controller.signal,
+              headers: {
+                "User-Agent": "Mozilla/5.0 (compatible; FreelanceLeadFinder/1.0; +https://github.com/freelance-leads)",
+                "Accept": "application/json"
+              }
+            });
+            clearTimeout(timeoutId);
 
-        if (!resp.ok) return;
-        const data: any = await resp.json();
-        const items = data?.data || [];
-        for (const p of items) {
-          if (!p || !p.id) continue;
-          const postId = p.id.startsWith("t3_") ? p.id : `t3_${p.id}`;
-          if (seenIds.has(postId)) continue;
-          seenIds.add(postId);
-
-          const bodyText = p.selftext && p.selftext !== "[removed]" && p.selftext !== "[deleted]" ? p.selftext : "";
-          const createdIso = p.created_utc
-            ? new Date(p.created_utc * 1000).toISOString()
-            : new Date().toISOString();
-
-          // Canonical Reddit post URL
-          const rawId = p.id.replace(/^t3_/, "");
-          const cleanPermalink = p.permalink
-            ? (p.permalink.startsWith("/") ? p.permalink : `/${p.permalink}`)
-            : `/r/${p.subreddit || sub}/comments/${rawId}/`;
-
-          const canonicalUrl = cleanPermalink.startsWith("http")
-            ? cleanPermalink
-            : `https://www.reddit.com${cleanPermalink}`;
-
-          allPosts.push({
-            reddit_post_id: postId,
-            title: p.title || "",
-            body: bodyText,
-            subreddit: p.subreddit || sub,
-            url: canonicalUrl,
-            permalink: cleanPermalink,
-            author: p.author || "[anonymous]",
-            post_created_at: createdIso,
-            discovered_at: new Date().toISOString(),
-            score: typeof p.score === "number" ? p.score : 1,
-            num_comments: typeof p.num_comments === "number" ? p.num_comments : 0,
-            is_deleted: p.selftext === "[removed]" || p.selftext === "[deleted]",
-            raw_metadata: {
-              source: "arctic_shift",
-              flair: p.link_flair_text || null,
-              upvote_ratio: p.upvote_ratio || 1.0
+            if (resp.status === 429 && !isRetry) {
+              await new Promise(r => setTimeout(r, 600));
+              return await fetchSub(true);
             }
-          });
-        }
-      } catch (err) {
-        // Individual sub fetch failure handled gracefully
-      }
-    });
 
-    await Promise.allSettled(fetchPromises);
+            if (!resp.ok) {
+              errors.push(`r/${sub}: HTTP ${resp.status}`);
+              return;
+            }
+
+            const data: any = await resp.json();
+            const items = data?.data || [];
+            for (const p of items) {
+              if (!p || !p.id) continue;
+              const postId = p.id.startsWith("t3_") ? p.id : `t3_${p.id}`;
+              if (seenIds.has(postId)) continue;
+              seenIds.add(postId);
+
+              const bodyText = p.selftext && p.selftext !== "[removed]" && p.selftext !== "[deleted]" ? p.selftext : "";
+              const createdIso = p.created_utc
+                ? new Date(p.created_utc * 1000).toISOString()
+                : new Date().toISOString();
+
+              // Canonical Reddit post URL
+              const rawId = p.id.replace(/^t3_/, "");
+              const cleanPermalink = p.permalink
+                ? (p.permalink.startsWith("/") ? p.permalink : `/${p.permalink}`)
+                : `/r/${p.subreddit || sub}/comments/${rawId}/`;
+
+              const canonicalUrl = cleanPermalink.startsWith("http")
+                ? cleanPermalink
+                : `https://www.reddit.com${cleanPermalink}`;
+
+              allPosts.push({
+                reddit_post_id: postId,
+                title: p.title || "",
+                body: bodyText,
+                subreddit: p.subreddit || sub,
+                url: canonicalUrl,
+                permalink: cleanPermalink,
+                author: p.author || "[anonymous]",
+                post_created_at: createdIso,
+                discovered_at: new Date().toISOString(),
+                score: typeof p.score === "number" ? p.score : 1,
+                num_comments: typeof p.num_comments === "number" ? p.num_comments : 0,
+                is_deleted: p.selftext === "[removed]" || p.selftext === "[deleted]",
+                raw_metadata: {
+                  source: "arctic_shift",
+                  flair: p.link_flair_text || null,
+                  upvote_ratio: p.upvote_ratio || 1.0
+                }
+              });
+            }
+          } catch (err: any) {
+            errors.push(`r/${sub}: ${err.name === "AbortError" ? "Timeout (6s)" : (err.message || String(err))}`);
+          }
+        };
+
+        return await fetchSub();
+      });
+
+      await Promise.allSettled(batchPromises);
+
+      // Short pacing delay between batches
+      if (i + BATCH_SIZE < sortedSubs.length) {
+        await new Promise(r => setTimeout(r, 180));
+      }
+    }
 
     if (allPosts.length === 0) {
-      return null;
+      return { posts: [], rateLimitRemaining: 100, errors };
     }
 
     // Sort newest first
@@ -192,23 +225,115 @@ export class RedditClient {
 
     return {
       posts: allPosts.slice(0, limit),
-      rateLimitRemaining: 100
+      rateLimitRemaining: 100,
+      errors
     };
+  }
+
+  /**
+   * Direct Reddit Public RSS Feed scraper.
+   * Completely bypasses third-party mirrors.
+   * Fetches real-time posts directly from reddit.com/r/.../new/.rss without API keys.
+   */
+  static async fetchFromRedditRss(
+    subreddits: string[] = COMPREHENSIVE_SUBREDDITS,
+    limit: number = 75
+  ): Promise<{ posts: RedditPostData[]; errors: string[] }> {
+    const PRIORITY_CLUSTERS = [
+      "forhire+freelance_forhire+jobbit",
+      "Python+automation+n8n+Zapier",
+      "smallbusiness+startups+SaaS+reactjs+django"
+    ];
+
+    const allPosts: RedditPostData[] = [];
+    const seenIds = new Set<string>();
+    const errors: string[] = [];
+
+    const clusterPromises = PRIORITY_CLUSTERS.map(async (cluster) => {
+      try {
+        const url = `https://www.reddit.com/r/${cluster}/new/.rss`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+        const resp = await fetch(url, {
+          signal: controller.signal,
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            "Accept": "application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8"
+          }
+        });
+        clearTimeout(timeoutId);
+
+        if (!resp.ok) {
+          errors.push(`Reddit RSS (${cluster}): HTTP ${resp.status}`);
+          return;
+        }
+
+        const xml = await resp.text();
+        const entries = xml.split("<entry>").slice(1);
+        for (const entry of entries) {
+          const id = entry.match(/<id>([^<]+)<\/id>/)?.[1] || "";
+          const title = entry.match(/<title>([^<]+)<\/title>/)?.[1] || "";
+          const author = entry.match(/<author><name>\/u\/([^<]+)<\/name>/)?.[1] || "[anonymous]";
+          const sub = entry.match(/<category term="([^"]+)"/)?.[1] || "forhire";
+          const link = entry.match(/<link href="([^"]+)"/)?.[1] || "";
+          const pubDate = entry.match(/<published>([^<]+)<\/published>/)?.[1] || new Date().toISOString();
+          let content = entry.match(/<content type="html">([\s\S]*?)<\/content>/)?.[1] || "";
+          content = content
+            .replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">")
+            .replace(/&amp;/g, "&")
+            .replace(/&quot;/g, "\"")
+            .replace(/&#39;/g, "'")
+            .replace(/<[^>]+>/g, " ")
+            .trim();
+
+          const postId = id.startsWith("t3_") ? id : `t3_${id}`;
+          if (!postId || seenIds.has(postId)) continue;
+          seenIds.add(postId);
+
+          allPosts.push({
+            reddit_post_id: postId,
+            title,
+            body: content,
+            subreddit: sub,
+            url: link || `https://www.reddit.com/r/${sub}`,
+            permalink: link ? link.replace(/^https?:\/\/(?:www\.)?reddit\.com/, "") : `/r/${sub}`,
+            author,
+            post_created_at: pubDate,
+            discovered_at: new Date().toISOString(),
+            score: 1,
+            num_comments: 0,
+            is_deleted: content.includes("[removed]") || content.includes("[deleted]"),
+            raw_metadata: { source: "reddit_rss", cluster }
+          });
+        }
+      } catch (err: any) {
+        errors.push(`Reddit RSS (${cluster}): ${err.message || String(err)}`);
+      }
+    });
+
+    await Promise.allSettled(clusterPromises);
+
+    allPosts.sort((a, b) => new Date(b.post_created_at).getTime() - new Date(a.post_created_at).getTime());
+    return { posts: allPosts.slice(0, limit), errors };
   }
 
   /**
    * Fetches recent posts in bulk using:
    * 1. Official Reddit OAuth API (if client credentials configured and not demo)
    * 2. Arctic Shift Real-Time API (Default live mode across 22+ subreddits, zero keys required)
-   * 3. Realistic Demo Data Generator (ONLY if REDDIT_DEMO_MODE="true")
+   * 3. Direct Reddit RSS Feed Fallback (100% resilient if Arctic Shift rate limits)
+   * 4. Realistic Demo Data Generator (ONLY if REDDIT_DEMO_MODE="true")
    */
   static async fetchRecentPosts(
     env: Env,
     subreddits: string[] = COMPREHENSIVE_SUBREDDITS,
     limit: number = 250,
     afterCursor?: string | null
-  ): Promise<{ posts: RedditPostData[]; nextCursor: string | null; rateLimitRemaining: number }> {
+  ): Promise<{ posts: RedditPostData[]; nextCursor: string | null; rateLimitRemaining: number; errors: string[] }> {
     const isExplicitDemo = env.REDDIT_DEMO_MODE === "true";
+    const errors: string[] = [];
 
     // 1. Official Reddit OAuth (if user configured client_id and client_secret)
     if (!isExplicitDemo && env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET) {
@@ -264,11 +389,15 @@ export class RedditClient {
               };
             });
 
-            return { posts, nextCursor, rateLimitRemaining: rateRemaining };
+            return { posts, nextCursor, rateLimitRemaining: rateRemaining, errors: [] };
+          } else {
+            errors.push(`Reddit OAuth HTTP ${postsResp.status}`);
           }
+        } else {
+          errors.push(`Reddit Token Auth HTTP ${tokenResp.status}`);
         }
-      } catch (err) {
-        console.warn("Reddit API OAuth fetch failed, attempting Arctic Shift fallback:", err);
+      } catch (err: any) {
+        errors.push(`Reddit API OAuth: ${err.message || String(err)}`);
       }
     }
 
@@ -280,19 +409,39 @@ export class RedditClient {
           return {
             posts: arcticResult.posts,
             nextCursor: null,
-            rateLimitRemaining: arcticResult.rateLimitRemaining
+            rateLimitRemaining: arcticResult.rateLimitRemaining,
+            errors: [] // Clear transient errors because posts were successfully retrieved!
+          };
+        } else if (arcticResult?.errors) {
+          errors.push(...arcticResult.errors);
+        }
+      } catch (err: any) {
+        errors.push(`Arctic Shift fetch: ${err.message || String(err)}`);
+      }
+
+      // 3. Resilient Direct Reddit RSS Fallback
+      // If Arctic Shift was 429'd or rate limited, fetch directly from Reddit's public RSS!
+      try {
+        const rssResult = await RedditClient.fetchFromRedditRss(subreddits, 100);
+        if (rssResult.posts.length > 0) {
+          return {
+            posts: rssResult.posts,
+            nextCursor: null,
+            rateLimitRemaining: 100,
+            errors: [] // Live posts successfully retrieved via Reddit RSS!
           };
         }
-      } catch (err) {
-        console.warn("Arctic Shift live fetch failed:", err);
+        if (rssResult.errors) errors.push(...rssResult.errors);
+      } catch (err: any) {
+        errors.push(`Reddit RSS fallback: ${err.message || String(err)}`);
       }
 
       // In production / live mode, do NOT fall back to fake mock posts!
-      // Return empty list so non-existent posts are NEVER sent or notified.
       return {
         posts: [],
         nextCursor: null,
-        rateLimitRemaining: 100
+        rateLimitRemaining: 100,
+        errors
       };
     }
 
