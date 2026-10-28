@@ -93,16 +93,43 @@ The application is structured into modular layers designed for high reliability 
 - **Ranked Opportunities**: Ranks up to 10 niches with starter pricing estimates, confidence badges, validation steps, and supporting Reddit evidence links.
 - **1-Click Import**: Add any discovered niche into your service research catalog as an inactive draft.
 
-### 📱 Optional Telegram Notifications
-- **Lead Priority Alert Filters**: Select which lead priorities trigger push alerts:
-  - 🔴 **High Priority Only** (Score ≥ 70): Low noise, urgent funded client requests only.
-  - 🟡 **Medium & High Priority** (Score ≥ 50, Recommended): Balanced coverage of all qualified opportunities.
-  - 🟢 **All Qualified Leads**: Maximum lead volume including exploratory/low priority posts.
-- **Custom Score Threshold Slider**: Set a customized cutoff score (30–90) so sub-threshold posts remain on the dashboard without buzzing your phone.
-- **Rich Alerts & 1-Tap DM Draft**: Delivers notifications with clickable Reddit post links and optional ready-to-paste AI outreach DM drafts.
-- **Safe HTML Formatting**: Escapes `<>&` characters to prevent Telegram parse errors.
-- **Quiet Hours**: Defers deliveries during configured sleep windows (e.g., 23:00 to 08:00).
-- **Notification Outbox**: Background worker with retry backoff and dead-letter handling.
+### 📱 Telegram Bot & Interactive Mobile Command Center
+- **Interactive Inline Keyboards**: Every lead alert delivers actionable interactive inline buttons directly in Telegram:
+  - `[👍 Relevant]`: Record positive user relevance feedback to tune future scoring recommendations.
+  - `[👎 Not Relevant]`: Mark false positives and feed rejection signals back into heuristic filters.
+  - `[🚀 Pursued]`: Record active outreach pursuit in conversion tracking audit logs.
+  - `[🎯 View Strategy]`: Instantly loads strategic client approach, pricing framing, low-risk offer, and scope creep red flags.
+  - `[📝 Outreach Draft]`: Displays customized AI proposal and conversational Reddit DM pitch.
+  - `[🔗 Open Post]`: Direct link to original Reddit / Hacker News / Job post.
+- **Complete Command Suite (Dual-Runtime Parity on Python & Cloudflare Worker)**:
+  - ⚡ **Discovery & Operations**:
+    - `/scan`: Trigger an immediate live multi-source scan across Reddit, Hacker News, and Job Feeds.
+    - `/health`: Comprehensive system health report (APIs, adapters, cron cycles, run history).
+    - `/sources`: Real-time ingestion telemetry, post counts, and stale response status.
+    - `/reset_cursor [source]`: Reset pagination cursor and staleness state to force fresh ingestion.
+  - 📋 **Leads & Strategic Approach**:
+    - `/leads [n]`: List latest qualified opportunities with scores, priority badges, and quick links.
+    - `/lead <id>` (or shorthand `/lead_<id>`): Detailed lead inspection card with full metadata.
+    - `/strategy <id>` (or shorthand `/strategy_<id>`): Tactical client approach, pricing framing, and warnings.
+    - `/draft <id>` (or shorthand `/draft_<id>`): Ready-to-copy AI outreach message and conversational DM.
+  - 🏷️ **Feedback & Conversion Tracking**:
+    - `/feedback <id> <relevant|not_relevant|pursued> [reason]`: Submit relevance judgment and reasons.
+    - `/outcome <id> <status>`: Update client deal status (`replied`, `discussion_started`, `proposal_requested`, `won`, `lost`, `closed_no_response`).
+  - 📊 **Market Research & Candidate Communities**:
+    - `/analytics`: Funnel telemetry (reviewed, pursued, replied, win rate %) and top performing pitch.
+    - `/market` (or `/niches`): Top ranked freelance market niches and demand gaps.
+    - `/communities` (or `/candidates`): Candidate subreddits, empirical yield rankings, and exploration budget.
+    - `/promote <subreddit>` (or shorthand `/promote_<subpack>`): 1-click promote candidate community to scanner.
+  - ⚙️ **Observability & Configuration**:
+    - `/stats`: Platform metrics, lead counts by priority, and posts examined.
+    - `/pipeline`: Decision funnels and top reason code disqualifications.
+    - `/outbox`: Outbox queue status, delivery success rate, and dead-letter count.
+    - `/retry_outbox`: Immediately retry pending or failed alert dispatches.
+    - `/services`: Active user service profiles, budget minimums, and global preferences.
+    - `/help` (or `/start`): Interactive cheatsheet with one-tap commands.
+- **Lead Priority Alert Filters**: Select which lead priorities trigger push alerts (High Only, Medium & High, or All).
+- **Custom Score Threshold Slider**: Set a customized cutoff score (30–90).
+- **Quiet Hours & Retry Queue**: Defers deliveries during configured sleep windows with observable outbox retry backoff.
 
 ### 🔒 Privacy, Security & GDPR Compliance
 - API secrets and bot tokens are encrypted at rest using **Fernet symmetric encryption**.
@@ -256,13 +283,28 @@ Per Section 7.2 of the specification, we investigated whether Google Antigravity
 - **Rationale**: Google Antigravity provides agentic development inside the local IDE and CLI, but does not currently expose an authorized public OAuth identity provider for external standalone web services to proxy inference tokens.
 - **Handling**: The application surfaces an informational status card under **Settings > AI Provider** explaining this limitation and directing users to OpenRouter.
 
-### 7.5 Telegram Bot Setup (Optional)
+### 7.5 Telegram Bot & Webhook Command Center Setup
 1. Open Telegram and search for `@BotFather`.
 2. Send `/newbot` and follow the prompts to choose a name and username (e.g. `MyLeadsFinderBot`).
 3. Copy the HTTP API token provided by BotFather.
 4. Start a chat with your new bot and click **Start**.
 5. To obtain your Chat ID, message `@userinfobot` on Telegram; it will reply with your numerical ID.
 6. In the dashboard, navigate to **Settings > Telegram Notifications**, paste your token and Chat ID, check **Enable**, and click **Send Test Ping**.
+7. **Activate Interactive Webhook & Commands**:
+   - **Cloudflare Worker**: The worker automatically handles updates at `/api/v1/telegram/webhook`. Register the webhook and slash commands by issuing:
+     ```bash
+     curl -X POST "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook" \
+       -H "Content-Type: application/json" \
+       -d '{"url":"https://<YOUR_WORKER_DOMAIN>/api/v1/telegram/webhook","allowed_updates":["message","callback_query"]}'
+     ```
+   - **Python FastAPI**: Register the webhook via the built-in management endpoint:
+     ```bash
+     curl -X POST "http://localhost:8000/api/v1/telegram/setup-webhook" \
+       -H "Authorization: Bearer <YOUR_ACCESS_TOKEN>" \
+       -H "Content-Type: application/json" \
+       -d '{"origin_url":"https://<YOUR_PUBLIC_DOMAIN>"}'
+     ```
+   - Once set up, Telegram will show the bot command menu and all inline buttons (`[👍 Relevant]`, `[🎯 View Strategy]`, `[📝 Outreach Draft]`, etc.) will respond in real time!
 
 ---
 

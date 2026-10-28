@@ -30,9 +30,14 @@ class DiscoveredPost(Base):
     last_checked_at = Column(DateTime(timezone=True), default=utcnow)
     raw_metadata = Column(JSON, default=dict)
 
+    # Multi-source expansion (Phase 8)
+    source_type = Column(String(32), default="reddit", index=True, nullable=False)  # reddit, hacker_news, job_feed
+    external_id = Column(String(128), default="", index=True, nullable=False)
+
     # Relationships
     leads = relationship("Lead", back_populates="post", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("idx_discovered_posts_sub_created", "subreddit", "post_created_at"),
+        Index("idx_discovered_posts_source_created", "source_type", "post_created_at"),
     )

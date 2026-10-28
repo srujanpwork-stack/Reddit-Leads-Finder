@@ -12,7 +12,9 @@ import {
   RefreshCw,
   Activity,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Compass,
+  BarChart3
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { ScanHealth } from "@/lib/types";
@@ -58,6 +60,9 @@ export function Navbar() {
   const navItems = [
     { label: "Dashboard", href: "/", icon: Layers },
     { label: "Leads Feed", href: "/leads", icon: Sparkles },
+    { label: "Pipeline & Review", href: "/pipeline", icon: Activity },
+    { label: "Analytics", href: "/analytics", icon: BarChart3 },
+    { label: "Communities", href: "/communities", icon: Compass },
     { label: "Market Research", href: "/market", icon: TrendingUp },
     { label: "My Services", href: "/services", icon: Sliders },
     { label: "Settings", href: "/settings", icon: SettingsIcon },

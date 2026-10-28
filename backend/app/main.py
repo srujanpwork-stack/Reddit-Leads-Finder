@@ -16,7 +16,13 @@ from app.routers import (
     market,
     settings as settings_router,
     discovery,
-    health
+    health,
+    pipeline,
+    personalization,
+    community,
+    notifications,
+    analytics,
+    telegram
 )
 
 # Configure logging
@@ -74,6 +80,13 @@ app.include_router(market.router, prefix=settings.API_V1_PREFIX)
 app.include_router(settings_router.router, prefix=settings.API_V1_PREFIX)
 app.include_router(discovery.router, prefix=settings.API_V1_PREFIX)
 app.include_router(health.router, prefix=settings.API_V1_PREFIX)
+app.include_router(pipeline.router, prefix=settings.API_V1_PREFIX)
+app.include_router(personalization.router, prefix=settings.API_V1_PREFIX)
+app.include_router(community.router, prefix=settings.API_V1_PREFIX)
+app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
+app.include_router(analytics.router, prefix=settings.API_V1_PREFIX)
+app.include_router(telegram.router, prefix=settings.API_V1_PREFIX)
+
 
 # Optional Static Frontend Mounting (Single-container Render deployment support)
 frontend_static_dir = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "out")

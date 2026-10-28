@@ -1,0 +1,262 @@
+{
+  "dataset_version": "1.0.0",
+  "description": "Cross-runtime golden post evaluation dataset for verifying identical scoring, pre-filtering, and explanation behaviors across Python and TypeScript.",
+  "service_profiles": [
+    {
+      "id": 1,
+      "user_id": 1,
+      "service_name": "Python & Workflow Automation",
+      "category": "workflow_automation",
+      "description": "Full stack Python, React and workflow automation services",
+      "keywords": ["python", "automation", "n8n", "fastapi", "react", "scraping", "api"],
+      "technologies": ["Python", "FastAPI", "React", "n8n"],
+      "min_budget": 300,
+      "preferred_project_types": ["mvp", "automation_script", "api_integration"],
+      "excluded_project_types": ["maintenance", "bug fix"],
+      "remote_preferences": "remote_only",
+      "preferred_engagement_types": ["fixed_price", "monthly_retainer"],
+      "is_active": true
+    }
+  ],
+  "keyword_rule": {
+    "required_keywords": ["python"],
+    "optional_keywords": ["automation", "react", "hiring"],
+    "negative_keywords": ["[FOR HIRE]", "homework", "free help"],
+    "target_subreddits": ["forhire", "freelance_forhire", "saas", "Python", "smallbusiness"],
+    "min_intent_score": 50,
+    "max_post_age_hours": 72
+  },
+  "golden_posts": [
+    {
+      "id": "post_1_direct_hiring_high_intent",
+      "description": "High intent direct freelance hiring with $1,500 fixed price and urgent deadline",
+      "input": {
+        "title": "[Hiring] Python & React developer needed to build automation portal",
+        "body": "We are hiring a dedicated freelancer to build a client portal with Python backend and React frontend. Budget is $1,500 fixed price. Need help automating our intake pipeline urgently by next week. DM me your portfolio.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": true,
+        "reason_code": null,
+        "opportunity_class": "direct",
+        "budget_status": "explicit",
+        "deadline_status": "explicit",
+        "priority": "high",
+        "min_total_score": 75,
+        "max_total_score": 100,
+        "min_buying_intent_score": 8,
+        "min_service_match_score": 6
+      }
+    },
+    {
+      "id": "post_2_emerging_bottleneck",
+      "description": "Emerging business bottleneck with manual data entry between tools, unstated budget",
+      "input": {
+        "title": "Drowning in manual work copying CRM leads to Google Sheets every morning",
+        "body": "In our agency workflow, we waste 3 hours every day manually copying and entering records between HubSpot and Airtable. Massive bottleneck in our process. Is there a way to automate this pipeline or write a custom python script?",
+        "subreddit": "saas",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": true,
+        "reason_code": null,
+        "opportunity_class": "emerging",
+        "budget_status": "unstated",
+        "deadline_status": "unstated",
+        "priority": "medium",
+        "min_total_score": 50,
+        "max_total_score": 85,
+        "min_buying_intent_score": 6,
+        "min_service_match_score": 6
+      }
+    },
+    {
+      "id": "post_3_disqualified_for_hire",
+      "description": "Self-promotional contractor advertisement",
+      "input": {
+        "title": "[FOR HIRE] Senior Fullstack Python & React Engineer available for contract",
+        "body": "I am a freelancer offering my services. My portfolio includes 10+ web apps and scrapers. Hire me for your next project.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "self_promotion"
+      }
+    },
+    {
+      "id": "post_4_disqualified_job_seeker",
+      "description": "Job seeker looking for employment / job hunt",
+      "input": {
+        "title": "Looking for a job as React developer, open to work and seeking a role",
+        "body": "I have been on the job hunt for 6 months. Seeking guidance on how to get hired or open opportunities.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "job_seeker"
+      }
+    },
+    {
+      "id": "post_5_disqualified_homework",
+      "description": "Academic homework or student assignment",
+      "input": {
+        "title": "Need help with college homework assignment for computer science",
+        "body": "My professor gave us this python assignment. Can someone do my homework for me?",
+        "subreddit": "Python",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "homework_or_academic"
+      }
+    },
+    {
+      "id": "post_6_disqualified_full_time_w2",
+      "description": "Corporate salaried employment with employee benefits",
+      "input": {
+        "title": "[Hiring] Senior Software Engineer (W-2, $160k-$190k/yr, 401k match, health insurance)",
+        "body": "Join our team full-time as a corporate employee. Benefits package includes 401k match, health insurance, and PTO. Apply at greenhouse.io.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "full_time_employment"
+      }
+    },
+    {
+      "id": "post_7_disqualified_discussion_forum",
+      "description": "Generic discussion question in discussion subreddit without commercial problem",
+      "input": {
+        "title": "What is your favorite python stack in 2026? Next.js vs FastAPI",
+        "body": "What are you all using for modern SaaS stacks? Just curious to hear thoughts from founders.",
+        "subreddit": "saas",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "discussion_without_clear_opportunity"
+      }
+    },
+    {
+      "id": "post_8_disqualified_showcase_flair",
+      "description": "Post flair explicitly excluded by subreddit configuration",
+      "input": {
+        "title": "Check out my new python script for parsing logs",
+        "body": "I created a fast CLI log analyzer in Python. Here is the link to test it.",
+        "subreddit": "Python",
+        "flair": "Showcase",
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "flair_disqualified"
+      }
+    },
+    {
+      "id": "post_9_disqualified_unpaid",
+      "description": "Unpaid, volunteer, or zero-budget solicitation",
+      "input": {
+        "title": "Looking for a python coder to build an app for free, equity only",
+        "body": "We have zero budget and cannot pay upfront, but offering sweat equity only.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "unpaid_or_free_work"
+      }
+    },
+    {
+      "id": "post_10_personalization_preferred_project",
+      "description": "Preferred project type match (mvp) yields bonus evidence",
+      "input": {
+        "title": "[Hiring] Need an MVP built with React and Python",
+        "body": "Looking for someone to build our startup MVP. Budget is $1500 fixed price. 100% remote.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": true,
+        "opportunity_class": "direct",
+        "priority": "high",
+        "expected_factor_substring": "Matches preferred project type: mvp"
+      }
+    },
+    {
+      "id": "post_11_personalization_excluded_project",
+      "description": "Excluded project type (maintenance/bug fix) penalizes feasibility score to 2",
+      "input": {
+        "title": "[Hiring] Urgent bug fix and legacy maintenance for Python React app",
+        "body": "Looking for a python freelancer to do bug fix and maintenance tasks on existing system. Paying $50/hour.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": true,
+        "opportunity_class": "direct",
+        "feasibility_score": 2,
+        "expected_factor_substring": "excluded project type"
+      }
+    },
+    {
+      "id": "post_12_personalization_remote_mismatch",
+      "description": "Onsite requirement mismatch when user requires remote_only penalizes feasibility score to 2",
+      "input": {
+        "title": "[Hiring] On-site Python developer for NYC office",
+        "body": "Must work on-site in person at our office in New York. No remote candidates. Paying $1000.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": true,
+        "opportunity_class": "direct",
+        "feasibility_score": 2,
+        "expected_factor_substring": "remote"
+      }
+    },
+    {
+      "id": "post_13_malformed_missing_fields",
+      "description": "Malformed and missing fields handled gracefully without crash",
+      "input": {
+        "title": "",
+        "body": null,
+        "subreddit": null,
+        "flair": null,
+        "post_created_at": null
+      },
+      "expected": {
+        "eligible": false
+      }
+    },
+    {
+      "id": "post_14_non_technical_task",
+      "description": "Administrative support, telemarketing, or non-technical task",
+      "input": {
+        "title": "[Hiring] Looking for virtual assistant and telemarketing appointment setter",
+        "body": "Need an executive assistant for cold calling and general office administrative support.",
+        "subreddit": "forhire",
+        "flair": null,
+        "post_created_at": "2026-10-28T12:00:00Z"
+      },
+      "expected": {
+        "eligible": false,
+        "reason_code": "non_technical"
+      }
+    }
+  ]
+}

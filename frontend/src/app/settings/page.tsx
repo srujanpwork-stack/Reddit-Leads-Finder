@@ -15,7 +15,9 @@ import {
   ExternalLink,
   Bot,
   HelpCircle,
-  Cpu
+  Cpu,
+  Target,
+  Lightbulb
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { RedditSettings, AIProviderSettings, TelegramSettings } from "@/lib/types";
@@ -98,6 +100,10 @@ export default function SettingsPage() {
     priority_filter: "medium_high" as "high" | "medium_high" | "all",
     high_priority_only: false,
     include_ai_draft: true,
+    notify_direct_opportunities: true,
+    notify_emerging_opportunities: false,
+    min_direct_score: 70,
+    min_emerging_score: 60,
     send_daily_market_report: false,
     quiet_hours_start: "23:00",
     quiet_hours_end: "08:00"
@@ -166,6 +172,10 @@ export default function SettingsPage() {
           priority_filter: tData.priority_filter || (tData.high_priority_only ? "high" : "medium_high"),
           high_priority_only: tData.high_priority_only,
           include_ai_draft: tData.include_ai_draft ?? true,
+          notify_direct_opportunities: tData.notify_direct_opportunities ?? true,
+          notify_emerging_opportunities: tData.notify_emerging_opportunities ?? false,
+          min_direct_score: tData.min_direct_score ?? tData.min_lead_score ?? 70,
+          min_emerging_score: tData.min_emerging_score ?? 60,
           send_daily_market_report: tData.send_daily_market_report ?? false,
           quiet_hours_start: tData.quiet_hours_start || "23:00",
           quiet_hours_end: tData.quiet_hours_end || "08:00"
@@ -289,6 +299,10 @@ export default function SettingsPage() {
         priority_filter: tgForm.priority_filter,
         high_priority_only: tgForm.priority_filter === "high",
         include_ai_draft: tgForm.include_ai_draft,
+        notify_direct_opportunities: tgForm.notify_direct_opportunities,
+        notify_emerging_opportunities: tgForm.notify_emerging_opportunities,
+        min_direct_score: Number(tgForm.min_direct_score),
+        min_emerging_score: Number(tgForm.min_emerging_score),
         send_daily_market_report: tgForm.send_daily_market_report,
         quiet_hours_start: tgForm.quiet_hours_start,
         quiet_hours_end: tgForm.quiet_hours_end
@@ -943,6 +957,98 @@ export default function SettingsPage() {
                   Maximum Lead Volume
                 </span>
               </button>
+            </div>
+          </div>
+
+          {/* Opportunity Class Notification Preferences */}
+          <div className="space-y-3 pt-2 border-t border-slate-800">
+            <div>
+              <label className="block font-semibold text-slate-300">
+                Opportunity Class Notification Preferences
+              </label>
+              <p className="text-[11px] text-slate-400">
+                Control which opportunity categories trigger real-time push alerts to your Telegram bot.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Class A: Direct Opportunities */}
+              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    id="tg_notify_direct"
+                    checked={tgForm.notify_direct_opportunities}
+                    onChange={(e) => setTgForm({ ...tgForm, notify_direct_opportunities: e.target.checked })}
+                    className="w-4 h-4 mt-0.5 rounded bg-slate-950 border-slate-800 accent-emerald-500 cursor-pointer"
+                  />
+                  <div>
+                    <label htmlFor="tg_notify_direct" className="text-xs text-slate-200 font-semibold cursor-pointer flex items-center gap-1.5">
+                      <Target className="w-3.5 h-3.5 text-emerald-400" />
+                      Class A: Direct Opportunities
+                    </label>
+                    <p className="text-[11px] text-slate-400 leading-tight pt-1">
+                      Posts with explicit hiring intent, stated budgets, quotes requested, or stated rates.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between text-xs text-slate-300 mb-1">
+                    <span>Direct Score Threshold</span>
+                    <span className="font-mono text-[11px] text-emerald-400 font-bold">≥ {tgForm.min_direct_score}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="40"
+                    max="90"
+                    step="5"
+                    value={tgForm.min_direct_score}
+                    onChange={(e) => setTgForm({ ...tgForm, min_direct_score: parseInt(e.target.value) || 70 })}
+                    className="w-full accent-emerald-500 cursor-pointer"
+                    disabled={!tgForm.notify_direct_opportunities}
+                  />
+                </div>
+              </div>
+
+              {/* Class B: Emerging Opportunities */}
+              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    id="tg_notify_emerging"
+                    checked={tgForm.notify_emerging_opportunities}
+                    onChange={(e) => setTgForm({ ...tgForm, notify_emerging_opportunities: e.target.checked })}
+                    className="w-4 h-4 mt-0.5 rounded bg-slate-950 border-slate-800 accent-amber-500 cursor-pointer"
+                  />
+                  <div>
+                    <label htmlFor="tg_notify_emerging" className="text-xs text-slate-200 font-semibold cursor-pointer flex items-center gap-1.5">
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
+                      Class B: Emerging Opportunities
+                    </label>
+                    <p className="text-[11px] text-slate-400 leading-tight pt-1">
+                      Workflow bottlenecks, automation inquiries, or integration signals evaluated as discovery hypotheses.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between text-xs text-slate-300 mb-1">
+                    <span>Emerging Score Threshold</span>
+                    <span className="font-mono text-[11px] text-amber-400 font-bold">≥ {tgForm.min_emerging_score}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="30"
+                    max="80"
+                    step="5"
+                    value={tgForm.min_emerging_score}
+                    onChange={(e) => setTgForm({ ...tgForm, min_emerging_score: parseInt(e.target.value) || 60 })}
+                    className="w-full accent-amber-500 cursor-pointer"
+                    disabled={!tgForm.notify_emerging_opportunities}
+                  />
+                </div>
+              </div>
             </div>
           </div>
 

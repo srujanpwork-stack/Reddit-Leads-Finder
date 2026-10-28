@@ -90,11 +90,10 @@ export const COMPREHENSIVE_SUBREDDITS = [
   "n8n",
   "Zapier",
   "ChatGPTCoding",
-  // Business, SaaS & eCommerce Client Signal
+  // Business & eCommerce Client Signal
   "smallbusiness",
   "startups",
   "entrepreneur",
-  "SaaS",
   "Shopify"
 ];
 
@@ -111,7 +110,7 @@ export class RedditClient {
     const PRIORITY_ORDER = [
       "forhire", "freelance_forhire", "jobbit", "smallbusiness",
       "Python", "automation", "n8n", "startups",
-      "SaaS", "reactjs", "webdev", "Zapier",
+      "reactjs", "webdev", "Zapier",
       "freelance", "django", "flask", "entrepreneur", "Shopify", "ChatGPTCoding"
     ];
 
@@ -331,9 +330,24 @@ export class RedditClient {
     subreddits: string[] = COMPREHENSIVE_SUBREDDITS,
     limit: number = 250,
     afterCursor?: string | null
-  ): Promise<{ posts: RedditPostData[]; nextCursor: string | null; rateLimitRemaining: number; errors: string[] }> {
+  ): Promise<{
+    posts: RedditPostData[];
+    nextCursor: string | null;
+    rateLimitRemaining: number;
+    errors: string[];
+    activeAdapter?: string;
+    fallbackTriggered?: boolean;
+    fallbackSource?: string | null;
+    fallbackLatencyMs?: number;
+    httpStatus?: number;
+    responseTimeMs?: number;
+    oldestTimestamp?: string | null;
+    newestTimestamp?: string | null;
+    isStale?: boolean;
+  }> {
     const isExplicitDemo = env.REDDIT_DEMO_MODE === "true";
     const errors: string[] = [];
+    const t0 = Date.now();
 
     // 1. Official Reddit OAuth (if user configured client_id and client_secret)
     if (!isExplicitDemo && env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET) {
@@ -389,7 +403,24 @@ export class RedditClient {
               };
             });
 
-            return { posts, nextCursor, rateLimitRemaining: rateRemaining, errors: [] };
+            const durationMs = Date.now() - t0;
+            const isStale = Boolean(afterCursor && (nextCursor === afterCursor || (posts.length > 0 && posts.every(p => p.reddit_post_id === afterCursor))));
+
+            return {
+              posts,
+              nextCursor,
+              rateLimitRemaining: rateRemaining,
+              errors: [],
+              activeAdapter: "reddit_oauth",
+              fallbackTriggered: false,
+              fallbackSource: null,
+              fallbackLatencyMs: 0,
+              httpStatus: postsResp.status,
+              responseTimeMs: durationMs,
+              oldestTimestamp: posts.length > 0 ? posts[posts.length - 1].post_created_at : null,
+              newestTimestamp: posts.length > 0 ? posts[0].post_created_at : null,
+              isStale
+            };
           } else {
             errors.push(`Reddit OAuth HTTP ${postsResp.status}`);
           }
@@ -403,14 +434,29 @@ export class RedditClient {
 
     // 2. Arctic Shift Real-Time Reddit Mirror (Default live mode, zero keys required)
     if (!isExplicitDemo) {
+      const fbStart = Date.now();
       try {
         const arcticResult = await RedditClient.fetchFromArcticShift(subreddits, limit);
         if (arcticResult && arcticResult.posts.length > 0) {
+          const fbDuration = Date.now() - fbStart;
+          const posts = arcticResult.posts;
+          const nextCursor = posts[posts.length - 1].reddit_post_id;
+          const isStale = Boolean(afterCursor && (nextCursor === afterCursor || posts.every(p => p.reddit_post_id === afterCursor)));
+
           return {
-            posts: arcticResult.posts,
-            nextCursor: null,
+            posts,
+            nextCursor,
             rateLimitRemaining: arcticResult.rateLimitRemaining,
-            errors: [] // Clear transient errors because posts were successfully retrieved!
+            errors: [], // Live posts successfully retrieved!
+            activeAdapter: "arctic_shift",
+            fallbackTriggered: true,
+            fallbackSource: "arctic_shift",
+            fallbackLatencyMs: fbDuration,
+            httpStatus: 200,
+            responseTimeMs: Date.now() - t0,
+            oldestTimestamp: posts[posts.length - 1].post_created_at,
+            newestTimestamp: posts[0].post_created_at,
+            isStale
           };
         } else if (arcticResult?.errors) {
           errors.push(...arcticResult.errors);
@@ -422,13 +468,27 @@ export class RedditClient {
       // 3. Resilient Direct Reddit RSS Fallback
       // If Arctic Shift was 429'd or rate limited, fetch directly from Reddit's public RSS!
       try {
+        const rssStart = Date.now();
         const rssResult = await RedditClient.fetchFromRedditRss(subreddits, 100);
         if (rssResult.posts.length > 0) {
+          const posts = rssResult.posts;
+          const nextCursor = posts[posts.length - 1].reddit_post_id;
+          const isStale = Boolean(afterCursor && (nextCursor === afterCursor || posts.every(p => p.reddit_post_id === afterCursor)));
+
           return {
-            posts: rssResult.posts,
-            nextCursor: null,
+            posts,
+            nextCursor,
             rateLimitRemaining: 100,
-            errors: [] // Live posts successfully retrieved via Reddit RSS!
+            errors: [], // Live posts successfully retrieved via Reddit RSS!
+            activeAdapter: "reddit_rss",
+            fallbackTriggered: true,
+            fallbackSource: "reddit_rss",
+            fallbackLatencyMs: Date.now() - rssStart,
+            httpStatus: 200,
+            responseTimeMs: Date.now() - t0,
+            oldestTimestamp: posts[posts.length - 1].post_created_at,
+            newestTimestamp: posts[0].post_created_at,
+            isStale
           };
         }
         if (rssResult.errors) errors.push(...rssResult.errors);
@@ -441,11 +501,17 @@ export class RedditClient {
         posts: [],
         nextCursor: null,
         rateLimitRemaining: 100,
-        errors
+        errors,
+        activeAdapter: "none",
+        fallbackTriggered: true,
+        fallbackLatencyMs: Date.now() - fbStart,
+        httpStatus: 503,
+        responseTimeMs: Date.now() - t0,
+        isStale: false
       };
     }
 
-    // 3. Fallback ONLY if REDDIT_DEMO_MODE="true" explicitly configured
+    // 4. Fallback ONLY if REDDIT_DEMO_MODE="true" explicitly configured
     const now = Date.now();
     const posts: RedditPostData[] = SAMPLE_REDDIT_POSTS.map((p, idx) => {
       const minutesAgo = (idx + 1) * 15;
@@ -471,7 +537,17 @@ export class RedditClient {
     return {
       posts,
       nextCursor: "demo_cursor_after_page_1",
-      rateLimitRemaining: 100
+      rateLimitRemaining: 100,
+      errors: [],
+      activeAdapter: "demo",
+      fallbackTriggered: false,
+      fallbackSource: null,
+      fallbackLatencyMs: 0,
+      httpStatus: 200,
+      responseTimeMs: Date.now() - t0,
+      oldestTimestamp: posts.length > 0 ? posts[posts.length - 1].post_created_at : null,
+      newestTimestamp: posts.length > 0 ? posts[0].post_created_at : null,
+      isStale: false
     };
   }
 }

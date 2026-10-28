@@ -82,13 +82,13 @@ export default function DashboardPage() {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mb-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            Continuous 24/7 Reddit Monitor Active
+            Multi-Source Ingestion Active (Reddit • Hacker News • Job Feeds)
           </div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
             Freelance Lead Intelligence
           </h1>
           <p className="text-sm text-slate-400 max-w-2xl">
-            Detecting high-intent Reddit opportunities in real-time, pre-qualifying client budgets, and drafting personalized proposals.
+            Detecting high-intent freelance and contract opportunities across Reddit, Hacker News, and Public Job Feeds in real-time.
           </p>
         </div>
 

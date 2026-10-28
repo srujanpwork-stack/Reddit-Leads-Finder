@@ -19,6 +19,26 @@ class Lead(Base):
 
     status = Column(String(32), default="new", index=True)  # new, saved, contacted, responded, converted, dismissed
     priority = Column(String(16), default="medium", index=True)  # high, medium, low
+    opportunity_class = Column(String(16), default="direct", index=True)  # direct (Class A), emerging (Class B)
+    budget_status = Column(String(16), default="unstated", index=True)  # explicit, unstated, unpaid
+    deadline_status = Column(String(16), default="unstated", index=True)  # explicit, unstated
+
+    # User Feedback & Granular Outcome Tracking (Phase 3)
+    user_feedback = Column(String(32), nullable=True, index=True)  # relevant, not_relevant, pursued
+    feedback_reason = Column(String(64), nullable=True)  # wrong_tech, budget_too_low, location_mismatch, not_hiring, low_quality, great_fit
+    feedback_notes = Column(Text, nullable=True)
+    outcome_status = Column(String(32), nullable=True, index=True)  # replied, discussion_started, proposal_requested, won, lost, closed_no_response
+    outcome_updated_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Lead Intelligence & Strategic Approach (Phase 7)
+    client_approach = Column(JSON, default=dict)  # pitch_type, angle_name, rationale, first_step_offer, pricing_framing, pitfalls_to_watch
+    extracted_problem = Column(Text, nullable=True)
+    potential_solution = Column(Text, nullable=True)
+    technologies_involved = Column(JSON, default=list)
+    approach_pitch_type = Column(String(64), nullable=True, index=True)  # fixed_price_mvp, hourly_troubleshooting, exploratory_discovery_audit, monthly_retainer
+
+    # Multi-Source Expansion (Phase 8)
+    source_type = Column(String(32), default="reddit", index=True, nullable=False)  # reddit, hacker_news, job_feed
 
     # Explainable Scoring (0 - 100)
     total_score = Column(Integer, default=0, index=True)
@@ -46,11 +66,16 @@ class Lead(Base):
     matched_service = relationship("UserServiceProfile", back_populates="leads")
     generated_messages = relationship("GeneratedMessage", back_populates="lead", cascade="all, delete-orphan", order_by="desc(GeneratedMessage.version)")
     status_history = relationship("LeadStatusHistory", back_populates="lead", cascade="all, delete-orphan")
+    feedback_entries = relationship("LeadFeedback", back_populates="lead", cascade="all, delete-orphan", order_by="desc(LeadFeedback.created_at)")
     notifications = relationship("NotificationOutbox", back_populates="lead", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("idx_leads_user_status_priority", "user_id", "status", "priority"),
         Index("idx_leads_user_post", "user_id", "post_id", unique=True),
+        Index("idx_leads_user_feedback", "user_id", "user_feedback"),
+        Index("idx_leads_outcome_status", "user_id", "outcome_status"),
+        Index("idx_leads_approach_pitch_type", "user_id", "approach_pitch_type"),
+        Index("idx_leads_source_type", "user_id", "source_type"),
     )
 
 
@@ -96,3 +121,21 @@ class LeadStatusHistory(Base):
 
     # Relationship
     lead = relationship("Lead", back_populates="status_history")
+
+
+class LeadFeedback(Base):
+    """Audit log of user relevance judgment and granular outcome feedback."""
+    __tablename__ = "lead_feedback"
+
+    id = Column(Integer, primary_key=True, index=True)
+    lead_id = Column(Integer, ForeignKey("leads.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    feedback = Column(String(32), nullable=False)  # relevant, not_relevant, pursued
+    outcome_status = Column(String(32), nullable=True)  # replied, discussion_started, proposal_requested, won, lost, closed_no_response
+    reason = Column(String(64), nullable=True)  # wrong_tech, budget_too_low, location_mismatch, not_hiring, low_quality, great_fit
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    # Relationship
+    lead = relationship("Lead", back_populates="feedback_entries")
+    user = relationship("User")

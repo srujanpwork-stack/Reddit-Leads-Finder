@@ -3,116 +3,149 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 from app.models.service import UserServiceProfile, UserKeywordRule
 
-# Strong signals of active client hiring intent
-BUYING_INTENT_PATTERNS = [
-    (r"^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b", 12, "Hiring/Task tag identified"),
-    (r"\b(?:we are hiring|i am hiring|currently hiring|looking to hire|need to hire|actively hiring|hiring for|hiring a|hiring an|seeking a|seeking an)\b", 10, "Explicit hiring language"),
-    (r"\b(?:looking for (?:a |someone to |an? )?(?:developer|freelancer|consultant|specialist|expert|engineer|programmer|contractor|builder|coder|scripter))\b", 10, "Seeking dedicated professional"),
-    (r"\b(?:need someone to (?:build|code|script|automate|scrape|fix|create|develop|integrate|sync|set up|write))\b", 10, "Direct development request"),
-    (r"\b(?:looking for a (?:python|react|fullstack|backend|frontend|ai|n8n|zapier|web|software) dev(?:eloper)?)\b", 10, "Seeking specific tech developer"),
-    (r"\b(?:(?:i am |we are )?willing to pay (?:upfront|half|\$|well|hourly|fixed|for quality|for someone|rates|for this)|\b(?:paid gig|paid job|paid work)\b|(?:i |we )?can pay (?:via|\$|upfront|hourly|fixed|upon|invoice)|flat fee|fixed price|fixed compensation)\b", 8, "Explicit confirmation of payment"),
-    (r"\b(?:bounty|paid task|paying \$?\d+|willing to compensate|fixed compensation)\b", 8, "Bounty or paid task stated"),
-    (r"\b(?:budget|rate|hourly rate)\s*[:\$]?\s*\$?\d+", 8, "Concrete budget or compensation figure stated"),
-    (r"\b(?:need help (?:automating|building|fixing|implementing|creating|setting up|scraping))\b", 7, "Direct implementation assistance request"),
-    (r"\b(?:can anyone (?:build|develop|automate|fix|recommend a dev|code a script))\b", 6, "Request for service builder"),
-    (r"\b(?:dm me|send (?:a )?dm|send me your portfolio|send your github|pm me|drop your portfolio|quote me)\b", 5, "Direct invitation for outreach")
-]
+from app.services.rules_loader import (
+    get_buying_intent_patterns,
+    get_disqualifying_patterns,
+    get_emerging_opportunity_patterns,
+    get_commercial_context_patterns,
+    get_positive_payment_patterns,
+    get_negative_payment_patterns,
+    get_deadline_patterns,
+    get_domain_capability_stems,
+    get_personalization_modifiers,
+    get_thresholds,
+    get_scoring_weights,
+    load_scoring_rules
+)
+from app.services.lead_intelligence_engine import LeadIntelligenceEngine
 
-# Signals indicating non-leads (self-promotion, corporate W-2 recruitment, showcases, homework)
-DISQUALIFYING_PATTERNS = [
-    # 1. Self-promotional contractor advertisement
-    (r"^\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\b\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\bfor hire\b", "Self-promotional contractor advertisement"),
-    (r"\b(?:hire me|open to work|looking for a job|seeking a role|open to opportunities|available for work|available for hire)\b", "Job seeker looking for employment"),
-    (r"\b(?:i am a freelancer|i am offering|offering my services|hire us|my portfolio|check out my portfolio|resume)\b", "Self-promotional contractor advertisement"),
-    (r"\b(?:i will (?:build|cut|help|do|create|fix|audit|automate)|i'll (?:build|cut|help|do|create|fix|audit|automate)|let me (?:build|help|audit|automate)|hire my|my services include|dm me if you need|offering my services)\b", "Freelancer self-pitch without tag"),
+# Load shared versioned scoring rules from shared/scoring_rules.json
+BUYING_INTENT_PATTERNS = get_buying_intent_patterns()
+DISQUALIFYING_PATTERNS = get_disqualifying_patterns()
+EMERGING_OPPORTUNITY_PATTERNS = get_emerging_opportunity_patterns()
+COMMERCIAL_CONTEXT_PATTERNS = get_commercial_context_patterns()
+POSITIVE_PAYMENT_PATTERNS = get_positive_payment_patterns()
+NEGATIVE_PAYMENT_PATTERNS = get_negative_payment_patterns()
+DEADLINE_PATTERNS = get_deadline_patterns()
+DOMAIN_CAPABILITY_STEMS = get_domain_capability_stems()
+BUDGET_PATTERNS = POSITIVE_PAYMENT_PATTERNS
+SCORING_WEIGHTS = get_scoring_weights()
+THRESHOLDS = get_thresholds()
+PERSONALIZATION_MODIFIERS = get_personalization_modifiers()
 
-    # 2. Project showcases, OSS releases, portfolio demos (NOT clients hiring)
-    (r"^(?:built|i built|we built|i made|we made|i created|we created|introducing|announcing|showcase|show hn|my new)\b", "Self-promotional project showcase"),
-    (r"\b(?:check out my project|feedback on my saas|i made this|showcase|built an? (?:open[- ]source|tool|app|workflow|saas|dashboard|bot|script|library)|we built|we launched)\b", "Self-promotional showcase without hiring intent"),
-    (r"\b(?:\[(?:showcase|project|discussion|tutorial|guide|open source|oss|free tool)\]|github included|repo in comments|github\.com\/[a-z0-9_.-]+\/[a-z0-9_.-]+)\b", "Open-source project or repository share"),
-    (r"\b(?:building in public|build in public|day \d+ of|month \d+ (?:day \d+ )?of|my journey|devlog|progress update|milestone reached)\b", "Building in public devlog or progress update"),
 
-    # 3. Community megathreads & discussions & questions
-    (r"\b(?:daily thread|weekly thread|monthly thread|what are you working on|discussion thread|megathread|pinned thread|community spotlight)\b", "Community discussion megathread"),
-    (r"\b(?:what'?s the (?:most|best)|how do you (?:handle|deal|solve)|what are your thoughts on|an update from|my story|story of how|ama\b|ask me anything)\b", "Community question, AMA, or personal story"),
-
-    # 4. Job seekers & career advice
-    (r"\b(?:i need a job|looking for guidance|what to do next|career advice|how to get hired|can't find a job|job hunt|struggling to find|burnt out|venting|need advice on my career)\b", "Job seeker or career advice inquiry"),
-
-    # 5. Corporate W-2 employment / Recruiter job postings (NOT freelance contracts)
-    (r"\b(?:full-time\s+w-?2|w-?2\s+position|w-?2\s+employee|w-?2\s+only|full-time\s+employee|corporate\s+role)\b", "Corporate W-2 employment, not freelance contract"),
-    (r"\b(?:salary\s*:\s*\$?\d{2,3}k|\$?\d{2,3}k\s*-\s*\$?\d{2,3}k\s*\/?(?:year|yr|annually)?|\$\d{2,3},\d{3}\s*\/?(?:year|yr|annually))\b", "Corporate salaried employee position"),
-    (r"\b(?:benefits\s+package|401\s*k\s+match|health\s+insurance|dental\s+and\s+vision|paid\s+time\s+off|pto\s+days)\b", "Employee benefits description (corporate job)"),
-    (r"\b(?:join\s+our\s+team\s+full-time|apply\s+at\s+greenhouse\.io|apply\s+via\s+lever\.co|workdayjobs\.com)\b", "Corporate ATS recruitment posting"),
-
-    # 6. Investment / Fundraising / Capital solicitations
-    (r"\b(?:raising (?:pre-seed|seed|round|\$|₹|funding|capital)|seeking (?:investors|angel|funding|capital)|pitch deck|pre-seed|seed round|series [a-c]|equity only|sweat equity)\b", "Investment solicitation or capital raising"),
-
-    # 7. Non-developer / administrative / telemarketing / physical tasks & casual chat
-    (r"\b(?:virtual assistant|executive assistant|administrative support|admin assistant|administrative assistant|personal assistant|office assistant|customer support rep|data entry clerk)\b", "Administrative or general office support"),
-    (r"\b(?:cold\s+calling|appointment\s+setter|telemarketing|call\s+center|door\s+to\s+door|tour\s+guide|storage\s+host|maths?\s+tutor|mock\s+interview)\b", "Non-technical physical or telemarketing task"),
-    (r"\b(?:someone fun to talk|looking for friends|friendship|chatting|lonely|dating|someone to chat)\b", "Casual or social conversation inquiry"),
-
-    # 8. Academic homework & unpaid free help
-    (r"\b(?:homework|assignment|classmate|professor|college class)\b", "Academic/homework request"),
-    (r"\b(?:free help|for free|zero budget|no budget|cannot pay|equity only|unpaid)\b", "Unpaid or free-help solicitation")
-]
-
-# Capability stems for semantic matching against user services
-DOMAIN_CAPABILITY_STEMS = {
-    "python": ["python", "script", "scripting", "scrape", "scraper", "scraping", "crawler", "playwright", "selenium", "beautifulsoup", "csv", "data export", "cron"],
-    "automation": ["automate", "automation", "automated", "workflow", "n8n", "make.com", "zapier", "integromat", "webhook", "crm", "hubspot", "airtable", "sync", "pipeline"],
-    "ai": ["ai agent", "ai agents", "llm", "gpt", "claude", "chatbot", "langchain", "crewai", "rag", "openai", "fine-tune"],
-    "dev": ["developer", "programmer", "software", "backend", "frontend", "fullstack", "react", "nextjs", "fastapi", "node", "api", "website", "mvp", "bug fix"]
+# Project, Engagement, and Remote Preferences patterns (Phase 3 Opportunity Profile)
+PROJECT_TYPE_PATTERNS = {
+    "mvp": r"\b(?:mvp|minimum viable product|prototype|proof of concept|v1 launch)\b",
+    "automation_script": r"\b(?:automation|script|scraped?|scraping|sync|crawler|bot|cron)\b",
+    "api_integration": r"\b(?:api|webhook|integrate|integration|endpoints?|rest api|graphql)\b",
+    "bug_fix": r"\b(?:bug|fix|issue|broken|debug|patch|error|crashing)\b",
+    "fullstack_app": r"\b(?:full[- ]?stack|web app|saas application|frontend and backend|dashboard)\b",
+    "wordpress": r"\b(?:wordpress|elementor|woocommerce|wp-admin|wp plugin)\b",
+    "crypto": r"\b(?:crypto|web3|blockchain|solana|ethereum|nft|token|smart contract)\b",
+    "mobile_native": r"\b(?:ios app|android app|swift|kotlin|react native|flutter)\b",
+    "seo_marketing": r"\b(?:seo|content writing|copywriting|backlinks|marketing campaign)\b"
 }
 
-# Payment evidence patterns
-BUDGET_PATTERNS = [
-    r"\$\s*([1-9]\d{1,4})(?:\s*-\s*\$?\s*([1-9]\d{1,4}))?(?!\s*(?:k\s*)?(?:mrr|arr|valuation|revenue|annual\s+revenue))\b",
-    r"\b([1-9]\d{1,4})\s*(?:usd|eur|gbp)\b",
-    r"\b(?:budget|rate)\s*[:=]\s*\$?\s*([1-9]\d{0,4})",
-    r"\b(?:\$[1-9]\d*/hr|\$[1-9]\d*\s*per hour|\d+\$/hour)\b"
-]
+ENGAGEMENT_TYPE_PATTERNS = {
+    "fixed_price": r"\b(?:fixed[- ]?price|flat fee|milestone|per project|\$\s*\d+\s*(?:total|flat|fixed))\b",
+    "hourly_contract": r"\b(?:hourly|\/hr|\/hour|per hour|rate per hour)\b",
+    "monthly_retainer": r"\b(?:monthly retainer|monthly basis|ongoing retainer|per month|\/mo)\b"
+}
+
+ONSITE_PATTERNS = r"\b(?:on[- ]?site|in[- ]?person|hybrid role|must be (?:located|local) in|local to|relocate|in office)\b"
+REMOTE_PATTERNS = r"\b(?:remote|anywhere|work from home|wfh|worldwide|distributed|timezone friendly)\b"
 
 
 class LeadScoringEngine:
     """
     Evaluates discovered posts against user service profiles and keyword rules.
-    Calculates explainable multi-signal scores (0 - 100) and priority bands.
+    Calculates explainable multi-signal scores (0 - 100), opportunity classes (Direct vs Emerging),
+    and evidence statuses for positive, negative, and unknown information.
     """
+
+    @classmethod
+    def evaluate_pre_filter_with_code(
+        cls,
+        title: str,
+        body: str,
+        keyword_rule: Optional[UserKeywordRule] = None,
+        subreddit: Optional[str] = None,
+        flair: Optional[str] = None
+    ) -> Tuple[bool, Optional[str], Optional[str]]:
+        """
+        Fast heuristic filter returning (is_eligible, disqualification_reason, reason_code).
+        Distinguishes explicit hiring, emerging business problem signals, and non-leads.
+        """
+        # 0. Check post flair if available
+        if flair:
+            clean_flair = flair.lower()
+            if re.search(r"(?:showcase|discussion|feedback|opinion|question|article|blog|guide|tutorial|meme|rant|for\s*hire|offer)", clean_flair):
+                return False, f"Disqualified post flair: '{flair}'", "flair_disqualified"
+
+        clean_title = (title or "").strip()
+        clean_body = (body or "").strip()
+        if not clean_title and not clean_body:
+            return False, "Empty or malformed post content", "empty_content"
+
+        full_text = f"{clean_title}\n{clean_body}".lower()
+
+        # 1. Check disqualifying patterns
+        for item in DISQUALIFYING_PATTERNS:
+            pattern, reason = item[0], item[1]
+            code = item[2] if len(item) > 2 else "heuristic_disqualified"
+            if re.search(pattern, full_text):
+                return False, reason, code
+
+        # 2. Non-hiring subreddit gate (Re-evaluated for Phase 2)
+        # In discussion-heavy subreddits, permit either explicit hiring intent OR strong emerging business problem signals
+        if subreddit:
+            sub_clean = subreddit.lower().replace("r/", "").strip()
+            discussion_subreddits = ["saas", "chatgptcoding", "webdev", "reactjs", "entrepreneur", "technology", "programming"]
+            if sub_clean in discussion_subreddits:
+                has_hiring_tag = bool(re.search(r"^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b", title, re.IGNORECASE))
+                has_direct_hiring = bool(re.search(r"\b(?:we are hiring|i am hiring|looking to hire|need to hire|actively hiring|paying \$?\d+|bounty|paid gig)\b", full_text, re.IGNORECASE))
+                has_emerging_problem = any(bool(re.search(pat, full_text)) for pat, _, _ in EMERGING_OPPORTUNITY_PATTERNS)
+                if not has_hiring_tag and not has_direct_hiring and not has_emerging_problem:
+                    return False, f"Subreddit r/{sub_clean} is a discussion forum; post lacks hiring intent or business problem signals", "discussion_without_clear_opportunity"
+
+        # 3. Check negative keywords if configured
+        if keyword_rule and keyword_rule.negative_keywords:
+            for neg_kw in keyword_rule.negative_keywords:
+                neg_kw = neg_kw.strip().lower()
+                if neg_kw and neg_kw in full_text:
+                    return False, f"Matched negative keyword: '{neg_kw}'", "negative_keyword_matched"
+
+        # 4. Check required keywords if configured
+        if keyword_rule and keyword_rule.required_keywords:
+            for req_kw in keyword_rule.required_keywords:
+                req_kw = req_kw.strip().lower()
+                if req_kw and req_kw not in full_text:
+                    return False, f"Missing required keyword: '{req_kw}'", "missing_required_keyword"
+
+        return True, None, None
 
     @classmethod
     def evaluate_pre_filter(
         cls,
         title: str,
         body: str,
-        keyword_rule: Optional[UserKeywordRule] = None
+        keyword_rule: Optional[UserKeywordRule] = None,
+        subreddit: Optional[str] = None,
+        flair: Optional[str] = None
     ) -> Tuple[bool, Optional[str]]:
         """
         Fast heuristic filter. Returns (is_eligible, disqualification_reason).
         """
-        full_text = f"{title} {body}".lower()
+        eligible, reason, _ = cls.evaluate_pre_filter_with_code(
+            title=title,
+            body=body,
+            keyword_rule=keyword_rule,
+            subreddit=subreddit,
+            flair=flair
+        )
+        return eligible, reason
 
-        # 1. Check disqualifying patterns
-        for pattern, reason in DISQUALIFYING_PATTERNS:
-            if re.search(pattern, full_text):
-                return False, reason
-
-        # 2. Check negative keywords if configured
-        if keyword_rule and keyword_rule.negative_keywords:
-            for neg_kw in keyword_rule.negative_keywords:
-                neg_kw = neg_kw.strip().lower()
-                if neg_kw and neg_kw in full_text:
-                    return False, f"Matched negative keyword: '{neg_kw}'"
-
-        # 3. Check required keywords if configured
-        if keyword_rule and keyword_rule.required_keywords:
-            for req_kw in keyword_rule.required_keywords:
-                req_kw = req_kw.strip().lower()
-                if req_kw and req_kw not in full_text:
-                    return False, f"Missing required keyword: '{req_kw}'"
-
-        return True, None
 
     @classmethod
     async def evaluate_with_jev(
@@ -168,28 +201,70 @@ class LeadScoringEngine:
         """
         Calculates a transparent score (0-100) across 6 weighted dimensions.
         """
-        full_text = f"{title} \n {body}".lower()
+        full_text = f"{title or ''} \n {body or ''}".lower()
         evidence_quotes = []
         uncertainties = []
+        evidence_dimensions: Dict[str, List[str]] = {
+            "positive": [],
+            "negative": [],
+            "unknown": []
+        }
 
-        # 1. Buying Intent Score (Max 30)
-        buying_intent_score = 0
+        # 1. Dual Opportunity Class Analysis (Direct Class A vs Emerging Class B)
+        direct_intent_score = 0
+        direct_intent_quotes = []
         for pattern, points, desc in BUYING_INTENT_PATTERNS:
             match = re.search(pattern, full_text)
             if match:
                 matched_snippet = match.group(0)
-                buying_intent_score += points
-                evidence_quotes.append(f"Intent signal: '{matched_snippet}' ({desc})")
-        buying_intent_score = min(30, max(0, buying_intent_score))
-        if buying_intent_score < 10:
+                direct_intent_score += points
+                direct_intent_quotes.append(f"Direct hiring signal: '{matched_snippet}' ({desc})")
+
+        emerging_intent_score = 0
+        emerging_intent_quotes = []
+        for pattern, points, desc in EMERGING_OPPORTUNITY_PATTERNS:
+            match = re.search(pattern, full_text)
+            if match:
+                matched_snippet = match.group(0)
+                emerging_intent_score += points
+                emerging_intent_quotes.append(f"Emerging problem: '{matched_snippet}' ({desc})")
+
+        has_commercial_context = any(bool(re.search(pat, full_text)) for pat in COMMERCIAL_CONTEXT_PATTERNS)
+        if has_commercial_context:
+            emerging_intent_score += 4
+            evidence_dimensions["positive"].append("Commercial/business operational context identified")
+
+        # Classify Opportunity Class (Section 4.1)
+        has_hiring_tag = bool(re.search(r"^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b", title, re.IGNORECASE))
+        if direct_intent_score >= 8 or has_hiring_tag:
+            opportunity_class = "direct"
+            opportunity_rationale = "Direct client hiring opportunity with explicit contract signals (Class A)"
+            buying_intent_score = min(30, max(0, direct_intent_score))
+            evidence_quotes.extend(direct_intent_quotes)
+            evidence_dimensions["positive"].extend(direct_intent_quotes)
+        elif emerging_intent_score >= 6 or (has_commercial_context and emerging_intent_score >= 4):
+            opportunity_class = "emerging"
+            opportunity_rationale = "Business process bottleneck or workflow automation hypothesis (Class B)"
+            buying_intent_score = min(25, max(8, emerging_intent_score + direct_intent_score))
+            evidence_quotes.extend(emerging_intent_quotes)
+            evidence_dimensions["positive"].extend(emerging_intent_quotes)
+            evidence_dimensions["unknown"].append("Author has not explicitly stated ready-to-hire status (exploratory hypothesis)")
+        else:
+            opportunity_class = "direct"
+            opportunity_rationale = "Potential freelance lead; hiring intent is exploratory or unconfirmed"
+            buying_intent_score = min(30, max(0, direct_intent_score))
+            if direct_intent_quotes:
+                evidence_quotes.extend(direct_intent_quotes)
+                evidence_dimensions["positive"].extend(direct_intent_quotes)
             uncertainties.append("Buying intent is ambiguous; may be exploring options or seeking general advice.")
+            evidence_dimensions["unknown"].append("Commercial buying intent is ambiguous")
 
         # 2. Service Match Score (Max 25)
         service_match_score = 0
         matched_service_terms = []
         if service:
             # Check service name & category
-            if service.service_name.lower() in full_text or service.category.lower() in full_text:
+            if (service.service_name and service.service_name.lower() in full_text) or (service.category and service.category.lower() in full_text):
                 service_match_score += 8
                 matched_service_terms.append(service.service_name)
 
@@ -222,30 +297,42 @@ class LeadScoringEngine:
 
             # Check problems solved
             for prob in (service.problems_solved or []):
-                # match overlapping words
                 prob_words = [w.lower() for w in prob.split() if len(w) > 4]
                 if any(w in full_text for w in prob_words):
                     service_match_score += 2
+
+            # Check preferred project types
+            if service.preferred_project_types:
+                for pt in service.preferred_project_types:
+                    clean_pt = pt.lower().strip()
+                    pat = PROJECT_TYPE_PATTERNS.get(clean_pt, rf"\b{re.escape(clean_pt)}\b")
+                    if re.search(pat, full_text):
+                        service_match_score += 3
+                        matched_service_terms.append(f"preferred:{clean_pt}")
+                        evidence_quotes.append(f"Matches preferred project type: {clean_pt}")
+                        evidence_dimensions["positive"].append(f"Matches preferred project type: {clean_pt}")
+                        break
 
             # Deduplicate matched terms and add to evidence
             matched_service_terms = list(set(matched_service_terms))
             if matched_service_terms:
                 evidence_quotes.append(f"Matched service capabilities: {', '.join(matched_service_terms[:5])}")
+                evidence_dimensions["positive"].append(f"Matched capabilities: {', '.join(matched_service_terms[:5])}")
             else:
                 uncertainties.append("No explicit service or tech keywords matched; general relevance only.")
+                evidence_dimensions["unknown"].append("No direct service capability keywords matched")
         else:
-            # Fallback when scoring independently
             service_match_score = 15
         service_match_score = min(25, max(0, service_match_score))
 
         # 3. Recency Score (Max 15)
-        # 0-2 hours: 15 pts, 2-6 hours: 12 pts, 6-12 hours: 9 pts, 12-24 hours: 6 pts, >24 hours: 3 pts
         now = datetime.now(timezone.utc)
-        created_dt = post_created_at if post_created_at.tzinfo else post_created_at.replace(tzinfo=timezone.utc)
+        created_dt = post_created_at if getattr(post_created_at, "tzinfo", None) else post_created_at.replace(tzinfo=timezone.utc) if hasattr(post_created_at, "replace") else post_created_at
         age_hours = max(0.0, (now - created_dt).total_seconds() / 3600.0)
         if age_hours <= 2.0:
             recency_score = 15
             evidence_quotes.append(f"Posted very recently ({age_hours * 60:.0f} minutes ago) — prime window for outreach")
+            evidence_dimensions["positive"].append(f"Very recent ({age_hours * 60:.0f}m ago)")
         elif age_hours <= 6.0:
             recency_score = 12
         elif age_hours <= 12.0:
@@ -270,41 +357,101 @@ class LeadScoringEngine:
         if has_bullets:
             specificity_score += 3
             evidence_quotes.append("Client provided structured, itemized requirements or numbered deliverables")
+            evidence_dimensions["positive"].append("Structured requirements or bullet deliverables")
         if has_technical_terms:
             specificity_score += 3
 
         specificity_score = min(10, max(0, specificity_score))
         if specificity_score < 4:
             uncertainties.append("Description is brief or vague; will require exploratory discovery questions.")
+            evidence_dimensions["unknown"].append("Brief scope; requirements need exploratory clarification")
 
-        # 5. Payment Evidence (Max 10)
-        payment_evidence_score = 0
+        # 5. Payment Evidence & Budget Status (Section 4.3: Distinguishing unknown from negative)
+        has_negative_payment = any(bool(re.search(neg_pat, full_text)) for neg_pat in NEGATIVE_PAYMENT_PATTERNS)
         found_budgets = []
         for b_pat in BUDGET_PATTERNS:
             matches = re.findall(b_pat, full_text)
             if matches:
                 found_budgets.extend(matches)
 
-        if found_budgets:
+        if has_negative_payment:
+            budget_status = "unpaid"
+            payment_evidence_score = 0
+            evidence_dimensions["negative"].append("Explicit request for unpaid / volunteer / equity-only work")
+            uncertainties.append("Explicit request for unpaid / volunteer / equity-only engagement")
+        elif found_budgets:
+            budget_status = "explicit"
             payment_evidence_score = 10
             evidence_quotes.append(f"Stated budget/payment evidence found: '{found_budgets[0]}'")
+            evidence_dimensions["positive"].append(f"Explicit monetary budget stated: '{found_budgets[0]}'")
         elif re.search(r"\b(?:paid|pay|compensation|invoice|paypal|stripe|hourly)\b", full_text):
+            budget_status = "explicit"
             payment_evidence_score = 6
             evidence_quotes.append("Mentions paid engagement or payment mechanism")
+            evidence_dimensions["positive"].append("Mentions paid engagement or payment mechanism")
         else:
-            payment_evidence_score = 2
-            uncertainties.append("No explicit budget stated; fee expectations will need to be qualified during initial contact.")
+            # Unknown evidence: neutral baseline, not penalized to zero
+            budget_status = "unstated"
+            payment_evidence_score = 4
+            evidence_dimensions["unknown"].append("Budget unstated: fee expectations to be qualified during initial discovery")
 
-        # 6. Feasibility & User Capability Fit (Max 10)
+        # Check preferred engagement types
+        if service and service.preferred_engagement_types:
+            for eng in service.preferred_engagement_types:
+                clean_eng = eng.lower().strip()
+                eng_pat = ENGAGEMENT_TYPE_PATTERNS.get(clean_eng, rf"\b{re.escape(clean_eng)}\b")
+                if re.search(eng_pat, full_text):
+                    payment_evidence_score = min(10, payment_evidence_score + 2)
+                    evidence_quotes.append(f"Matches preferred engagement: {clean_eng.replace('_', ' ')}")
+                    evidence_dimensions["positive"].append(f"Matches preferred engagement: {clean_eng.replace('_', ' ')}")
+                    break
+
+        # 6. Deadline Evidence & Status
+        has_deadline = any(bool(re.search(d_pat, full_text)) for d_pat in DEADLINE_PATTERNS)
+        if has_deadline:
+            deadline_status = "explicit"
+            evidence_dimensions["positive"].append("Client indicated urgent timeline or explicit deadline")
+            evidence_quotes.append("Urgent timeline or explicit deadline indicated")
+        else:
+            deadline_status = "unstated"
+            evidence_dimensions["unknown"].append("Timeline unstated: project schedule to be confirmed")
+
+        # 7. Feasibility & User Capability Fit (Max 10)
         feasibility_score = 8  # Standard freelance scope baseline
         if service and service.excluded_work:
             for excl in service.excluded_work:
                 if excl.lower() in full_text:
                     feasibility_score = 2
                     uncertainties.append(f"Post mentions work user prefers to exclude: '{excl}'")
+                    evidence_dimensions["negative"].append(f"Mentions excluded work preference: '{excl}'")
                     break
 
-        # 7. TypeSafe AI Jev Decision Calibration (if available)
+        if service and service.excluded_project_types:
+            for excl_pt in service.excluded_project_types:
+                clean_excl = excl_pt.lower().strip()
+                excl_pat = PROJECT_TYPE_PATTERNS.get(clean_excl, rf"\b{re.escape(clean_excl)}\b")
+                if re.search(excl_pat, full_text):
+                    feasibility_score = 2
+                    uncertainties.append(f"Post matches excluded project type: '{clean_excl}'")
+                    evidence_dimensions["negative"].append(f"Matches excluded project type: {clean_excl}")
+                    break
+
+        if service and service.remote_preferences:
+            pref = service.remote_preferences.lower()
+            if pref == "remote_only":
+                if re.search(ONSITE_PATTERNS, full_text):
+                    feasibility_score = 2
+                    uncertainties.append("Post indicates onsite / in-person requirements, but profile prefers remote only")
+                    evidence_dimensions["negative"].append("Requires onsite presence (mismatch with remote-only preference)")
+                elif re.search(REMOTE_PATTERNS, full_text):
+                    evidence_dimensions["positive"].append("Remote work explicitly confirmed")
+            elif pref == "us_only":
+                if re.search(r"\b(?:eu only|uk only|canada only|asia only|india only|australia only|must be in europe)\b", full_text):
+                    feasibility_score = 3
+                    uncertainties.append("Post requires non-US residency, but profile prefers US only")
+                    evidence_dimensions["negative"].append("Regional mismatch: Non-US requirement (profile is US-only)")
+
+        # 8. TypeSafe AI Jev Decision Calibration (if available)
         jev_meta = {}
         if jev_decision and "results" in jev_decision:
             jev_res = jev_decision["results"]
@@ -313,14 +460,23 @@ class LeadScoringEngine:
             h_conf = is_hiring.get("confidence", 0.8)
             urgency_data = jev_res.get("urgency", {})
             urgency_val = urgency_data.get("value", "standard")
+            sub_fit_val = jev_res.get("subreddit_suitability", {}).get("value")
 
             if is_hiring.get("value") is True and h_prob >= 0.70:
-                # Calibrate buying intent score with Jev's non-autoregressive decision model
+                opportunity_class = "direct"
+                opportunity_rationale = "Direct hiring probability validated by TypeSafe Jev (Class A)"
                 buying_intent_score = max(buying_intent_score, min(30, int(h_prob * 30)))
                 evidence_quotes.append(f"TypeSafe Jev: {int(h_prob * 100)}% validated hiring probability (Confidence: {h_conf})")
+                evidence_dimensions["positive"].append(f"TypeSafe Jev: {int(h_prob * 100)}% hiring probability")
+            elif sub_fit_val == "business_problem_signal" and opportunity_class != "direct":
+                opportunity_class = "emerging"
+                opportunity_rationale = "Business problem signal validated by TypeSafe Jev (Class B)"
+                evidence_dimensions["positive"].append("TypeSafe Jev: Subreddit context flagged as business problem signal")
 
             if urgency_val == "immediate":
+                deadline_status = "explicit"
                 evidence_quotes.append("TypeSafe Jev: Immediate timeline / high client urgency detected")
+                evidence_dimensions["positive"].append("TypeSafe Jev: Immediate urgency")
 
             jev_meta = {
                 "model": jev_decision.get("model", "jev-latest"),
@@ -328,12 +484,67 @@ class LeadScoringEngine:
                 "hiring_probability": h_prob,
                 "confidence": h_conf,
                 "urgency": urgency_val,
-                "subreddit_suitability": jev_res.get("subreddit_suitability", {}).get("value"),
+                "subreddit_suitability": sub_fit_val,
                 "latency_ms": jev_decision.get("latency_ms", 120),
                 "is_live": jev_decision.get("is_live", False)
             }
 
-        # Calculate Total
+        # Opportunity Class Hard Gate:
+        # Class A (Direct): Requires verified hiring intent (score >= 8)
+        # Class B (Emerging): Requires problem clarity / bottleneck score (score >= 6)
+        min_intent_req = 8 if opportunity_class == "direct" else 6
+        if buying_intent_score < min_intent_req:
+            return {
+                "total_score": 0,
+                "priority": "low",
+                "opportunity_class": opportunity_class,
+                "opportunity_rationale": opportunity_rationale,
+                "budget_status": budget_status,
+                "deadline_status": deadline_status,
+                "buying_intent_score": buying_intent_score,
+                "service_match_score": service_match_score,
+                "recency_score": recency_score,
+                "specificity_score": specificity_score,
+                "payment_evidence_score": payment_evidence_score,
+                "feasibility_score": feasibility_score,
+                "score_explanation": {
+                    "total_score": 0,
+                    "priority": "low",
+                    "opportunity_class": opportunity_class,
+                    "opportunity_rationale": opportunity_rationale,
+                    "budget_status": budget_status,
+                    "deadline_status": deadline_status,
+                    "factors": [f"Disqualified: No verified commercial hiring intent or business problem signal (score {buying_intent_score} < {min_intent_req})"],
+                    "breakdown": {
+                        "buying_intent": {"score": buying_intent_score, "max": 30},
+                        "service_match": {"score": service_match_score, "max": 25},
+                        "recency": {"score": recency_score, "max": 15},
+                        "problem_specificity": {"score": specificity_score, "max": 10},
+                        "payment_evidence": {"score": payment_evidence_score, "max": 10},
+                        "feasibility": {"score": feasibility_score, "max": 10}
+                    },
+                    "evidence_dimensions": evidence_dimensions,
+                    "evidence_quotes": [],
+                    "uncertainties": [f"Disqualified: No verified commercial hiring intent or business problem signal (score {buying_intent_score} < {min_intent_req})"],
+                    "matched_terms": matched_service_terms,
+                    "age_hours": round(age_hours, 1),
+                    "jev_decision": jev_meta
+                },
+                "explanation": {
+                    "total_score": 0,
+                    "priority": "low",
+                    "opportunity_class": opportunity_class,
+                    "opportunity_rationale": opportunity_rationale,
+                    "budget_status": budget_status,
+                    "deadline_status": deadline_status,
+                    "factors": [f"Disqualified: No verified commercial hiring intent or business problem signal (score {buying_intent_score} < {min_intent_req})"],
+                    "evidence_dimensions": evidence_dimensions,
+                    "evidence_quotes": [],
+                    "uncertainties": [f"Disqualified: No verified commercial hiring intent or business problem signal (score {buying_intent_score} < {min_intent_req})"]
+                }
+            }
+
+        # Calculate Total Score
         total_score = (
             buying_intent_score +
             service_match_score +
@@ -348,6 +559,7 @@ class LeadScoringEngine:
         if service is not None and service_match_score < 6:
             total_score = min(30, total_score)
             uncertainties.append("Insufficient alignment with user's specific services (capped at 30)")
+            evidence_dimensions["unknown"].append("Low service alignment")
 
         # Priority Band
         if total_score >= 70:
@@ -357,9 +569,28 @@ class LeadScoringEngine:
         else:
             priority = "low"
 
+        factors = list(evidence_quotes) + list(evidence_dimensions.get("negative", [])) + list(uncertainties)
+
+        # Synthesize strategic client approach and lead intelligence (Phase 7)
+        approach_data = LeadIntelligenceEngine.synthesize_client_approach(
+            title=title,
+            body=body,
+            opportunity_class=opportunity_class,
+            budget_status=budget_status,
+            deadline_status=deadline_status,
+            total_score=total_score,
+            service=service,
+            evidence_quotes=evidence_quotes
+        )
+
         score_explanation = {
             "total_score": total_score,
             "priority": priority,
+            "opportunity_class": opportunity_class,
+            "opportunity_rationale": opportunity_rationale,
+            "budget_status": budget_status,
+            "deadline_status": deadline_status,
+            "factors": factors,
             "breakdown": {
                 "buying_intent": {"score": buying_intent_score, "max": 30},
                 "service_match": {"score": service_match_score, "max": 25},
@@ -368,21 +599,38 @@ class LeadScoringEngine:
                 "payment_evidence": {"score": payment_evidence_score, "max": 10},
                 "feasibility": {"score": feasibility_score, "max": 10}
             },
+            "evidence_dimensions": evidence_dimensions,
             "evidence_quotes": evidence_quotes,
             "uncertainties": uncertainties,
             "matched_terms": matched_service_terms,
             "age_hours": round(age_hours, 1),
-            "jev_decision": jev_meta
+            "jev_decision": jev_meta,
+            "client_approach": approach_data,
+            "extracted_problem": approach_data["extracted_problem"],
+            "potential_solution": approach_data["potential_solution"],
+            "technologies_involved": approach_data["technologies_involved"],
+            "approach_pitch_type": approach_data["pitch_type"]
         }
 
         return {
             "total_score": total_score,
             "priority": priority,
+            "opportunity_class": opportunity_class,
+            "opportunity_rationale": opportunity_rationale,
+            "budget_status": budget_status,
+            "deadline_status": deadline_status,
             "buying_intent_score": buying_intent_score,
             "service_match_score": service_match_score,
             "recency_score": recency_score,
             "specificity_score": specificity_score,
             "payment_evidence_score": payment_evidence_score,
             "feasibility_score": feasibility_score,
-            "score_explanation": score_explanation
+            "client_approach": approach_data,
+            "extracted_problem": approach_data["extracted_problem"],
+            "potential_solution": approach_data["potential_solution"],
+            "technologies_involved": approach_data["technologies_involved"],
+            "approach_pitch_type": approach_data["pitch_type"],
+            "score_explanation": score_explanation,
+            "explanation": score_explanation
         }
+

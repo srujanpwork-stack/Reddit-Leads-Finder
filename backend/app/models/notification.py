@@ -22,6 +22,10 @@ class TelegramConfig(Base):
     min_lead_score = Column(Integer, default=70)
     high_priority_only = Column(Boolean, default=True)
     priority_filter = Column(String(32), default="medium_high")
+    notify_direct_opportunities = Column(Boolean, default=True)
+    notify_emerging_opportunities = Column(Boolean, default=True)
+    min_direct_score = Column(Integer, default=50)
+    min_emerging_score = Column(Integer, default=55)
     include_ai_draft = Column(Boolean, default=True)
     send_daily_market_report = Column(Boolean, default=False)
     
@@ -48,15 +52,19 @@ class NotificationOutbox(Base):
 
     channel = Column(String(32), default="telegram")  # telegram
     message_type = Column(String(32), default="lead_alert")  # lead_alert, market_report, system_alert
+    idempotency_key = Column(String(128), unique=True, index=True, nullable=True)
     payload = Column(JSON, default=dict)
     
-    status = Column(String(32), default="pending", index=True)  # pending, sent, failed, discarded
+    status = Column(String(32), default="pending", index=True)  # pending, sending, delivered, retry_scheduled, failed_permanently, discarded
     retry_count = Column(Integer, default=0)
     max_retries = Column(Integer, default=5)
+    backoff_factor = Column(Integer, default=2)
     next_retry_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)
     
     sent_at = Column(DateTime(timezone=True), nullable=True)
     error_message = Column(Text, nullable=True)
+    status_history = Column(JSON, default=list)
     created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
 
     # Relationship

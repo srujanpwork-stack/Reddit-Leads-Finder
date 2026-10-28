@@ -290,6 +290,10 @@ async def get_telegram_settings(
         min_lead_score=tg.min_lead_score,
         high_priority_only=tg.high_priority_only,
         priority_filter=getattr(tg, "priority_filter", None) or ("high" if tg.high_priority_only else "medium_high"),
+        notify_direct_opportunities=getattr(tg, "notify_direct_opportunities", True) if getattr(tg, "notify_direct_opportunities", None) is not None else True,
+        notify_emerging_opportunities=getattr(tg, "notify_emerging_opportunities", True) if getattr(tg, "notify_emerging_opportunities", None) is not None else True,
+        min_direct_score=getattr(tg, "min_direct_score", 50) or 50,
+        min_emerging_score=getattr(tg, "min_emerging_score", 55) or 55,
         include_ai_draft=tg.include_ai_draft,
         send_daily_market_report=tg.send_daily_market_report,
         quiet_hours_start=tg.quiet_hours_start,
@@ -331,6 +335,14 @@ async def update_telegram_settings(
     elif req.high_priority_only is not None:
         tg.high_priority_only = req.high_priority_only
         tg.priority_filter = "high" if req.high_priority_only else "medium_high"
+    if req.notify_direct_opportunities is not None:
+        tg.notify_direct_opportunities = req.notify_direct_opportunities
+    if req.notify_emerging_opportunities is not None:
+        tg.notify_emerging_opportunities = req.notify_emerging_opportunities
+    if req.min_direct_score is not None:
+        tg.min_direct_score = req.min_direct_score
+    if req.min_emerging_score is not None:
+        tg.min_emerging_score = req.min_emerging_score
     if req.include_ai_draft is not None:
         tg.include_ai_draft = req.include_ai_draft
     if req.send_daily_market_report is not None:

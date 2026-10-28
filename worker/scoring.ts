@@ -1,75 +1,53 @@
 import { UserServiceProfile, UserKeywordRule } from "./types";
+import { RulesLoader } from "./rules_loader";
+import { LeadIntelligenceEngine } from "./lead_intelligence";
 
-// Buying intent keywords & patterns
-const BUYING_INTENT_PATTERNS: Array<{ regex: RegExp; weight: number; reason: string }> = [
-  { regex: /^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b/i, weight: 12, reason: "Hiring/Task tag identified" },
-  { regex: /\b(?:we are hiring|i am hiring|currently hiring|looking to hire|need to hire|actively hiring|hiring for|hiring a|hiring an|seeking a|seeking an)\b/i, weight: 10, reason: "Explicit hiring language" },
-  { regex: /\b(?:looking for (?:a |someone to |an? )?(?:developer|freelancer|consultant|specialist|expert|engineer|programmer|contractor|builder|coder|scripter))\b/i, weight: 10, reason: "Seeking dedicated professional" },
-  { regex: /\b(?:need someone to (?:build|code|script|automate|scrape|fix|create|develop|integrate|sync|set up|write))\b/i, weight: 10, reason: "Direct development request" },
-  { regex: /\b(?:looking for a (?:python|react|fullstack|backend|frontend|ai|n8n|zapier|web|software) dev(?:eloper)?)\b/i, weight: 10, reason: "Seeking specific tech developer" },
-  { regex: /\b(?:(?:i am |we are )?willing to pay (?:upfront|half|\$|well|hourly|fixed|for quality|for someone|rates|for this)|\b(?:paid gig|paid job|paid work)\b|(?:i |we )?can pay (?:via|\$|upfront|hourly|fixed|upon|invoice)|flat fee|fixed price|fixed compensation)\b/i, weight: 8, reason: "Explicit confirmation of payment" },
-  { regex: /\b(?:bounty|paid task|paying \$?\d+|willing to compensate|fixed compensation)\b/i, weight: 8, reason: "Bounty or paid task stated" },
-  { regex: /\b(?:budget|rate|hourly rate)\s*[:\$]?\s*\$?\d+/i, weight: 8, reason: "Concrete budget or compensation figure stated" },
-  { regex: /\b(?:need help (?:automating|building|fixing|implementing|creating|setting up|scraping))\b/i, weight: 7, reason: "Direct implementation assistance request" },
-  { regex: /\b(?:can anyone (?:build|develop|automate|fix|recommend a dev|code a script))\b/i, weight: 6, reason: "Request for service builder" },
-  { regex: /\b(?:dm me|send (?:a )?dm|send me your portfolio|send your github|pm me|drop your portfolio|quote me)\b/i, weight: 5, reason: "Direct invitation for outreach" }
-];
+// Load shared versioned scoring rules from shared/scoring_rules.json via RulesLoader
+const BUYING_INTENT_PATTERNS = RulesLoader.getBuyingIntentPatterns();
+const DISQUALIFYING_PATTERNS = RulesLoader.getDisqualifyingPatterns();
+const DOMAIN_CAPABILITY_STEMS = RulesLoader.getDomainCapabilityStems();
+const POSITIVE_PAYMENT_PATTERNS = RulesLoader.getPositivePaymentPatterns();
+const BUDGET_PATTERNS = POSITIVE_PAYMENT_PATTERNS;
+const EMERGING_OPPORTUNITY_PATTERNS = RulesLoader.getEmergingOpportunityPatterns();
+const COMMERCIAL_CONTEXT_PATTERNS = RulesLoader.getCommercialContextPatterns();
+const NEGATIVE_PAYMENT_PATTERNS = RulesLoader.getNegativePaymentPatterns();
+const DEADLINE_PATTERNS = RulesLoader.getDeadlinePatterns();
+const SHARED_THRESHOLDS = RulesLoader.getThresholds();
+const SHARED_WEIGHTS = RulesLoader.getScoringWeights();
+const SHARED_PERSONALIZATION = RulesLoader.getPersonalizationModifiers();
 
-// Disqualifying patterns
-const DISQUALIFYING_PATTERNS: Array<{ regex: RegExp; reason: string }> = [
-  // 1. Self-promotional contractor advertisement
-  { regex: /^\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\b\[(?:offer|for hire|forhire|selling|service|freelancer|available)\]|\bfor hire\b/i, reason: "Self-promotional contractor advertisement" },
-  { regex: /\b(?:hire me|open to work|looking for a job|seeking a role|open to opportunities|available for work|available for hire)\b/i, reason: "Job seeker looking for employment" },
-  { regex: /\b(?:i am a freelancer|i am offering|offering my services|hire us|my portfolio|check out my portfolio|resume)\b/i, reason: "Self-promotional contractor advertisement" },
-  { regex: /\b(?:i will (?:build|cut|help|do|create|fix|audit|automate)|i'll (?:build|cut|help|do|create|fix|audit|automate)|let me (?:build|help|audit|automate)|hire my|my services include|dm me if you need|offering my services)\b/i, reason: "Freelancer self-pitch without tag" },
-
-  // 2. Project showcases, OSS releases, portfolio demos (NOT clients hiring)
-  { regex: /^(?:built|i built|we built|i made|we made|i created|we created|introducing|announcing|showcase|show hn|my new)\b/i, reason: "Self-promotional project showcase" },
-  { regex: /\b(?:check out my project|feedback on my saas|i made this|showcase|built an? (?:open[- ]source|tool|app|workflow|saas|dashboard|bot|script|library)|we built|we launched)\b/i, reason: "Self-promotional showcase without hiring intent" },
-  { regex: /\b(?:\[(?:showcase|project|discussion|tutorial|guide|open source|oss|free tool)\]|github included|repo in comments|github\.com\/[a-z0-9_.-]+\/[a-z0-9_.-]+)\b/i, reason: "Open-source project or repository share" },
-  { regex: /\b(?:building in public|build in public|day \d+ of|month \d+ (?:day \d+ )?of|my journey|devlog|progress update|milestone reached)\b/i, reason: "Building in public devlog or progress update" },
-
-  // 3. Community megathreads & discussions & questions
-  { regex: /\b(?:daily thread|weekly thread|monthly thread|what are you working on|discussion thread|megathread|pinned thread|community spotlight)\b/i, reason: "Community discussion megathread" },
-  { regex: /\b(?:what'?s the (?:most|best)|how do you (?:handle|deal|solve)|what are your thoughts on|an update from|my story|story of how|ama\b|ask me anything)\b/i, reason: "Community question, AMA, or personal story" },
-
-  // 4. Job seekers & career advice
-  { regex: /\b(?:i need a job|looking for guidance|what to do next|career advice|how to get hired|can't find a job|job hunt|struggling to find|burnt out|venting|need advice on my career)\b/i, reason: "Job seeker or career advice inquiry" },
-
-  // 5. Corporate W-2 employment / Recruiter job postings (NOT freelance contracts)
-  { regex: /\b(?:full-time\s+w-?2|w-?2\s+position|w-?2\s+employee|w-?2\s+only|full-time\s+employee|corporate\s+role)\b/i, reason: "Corporate W-2 employment, not freelance contract" },
-  { regex: /\b(?:salary\s*:\s*\$?\d{2,3}k|\$?\d{2,3}k\s*-\s*\$?\d{2,3}k\s*\/?(?:year|yr|annually)?|\$\d{2,3},\d{3}\s*\/?(?:year|yr|annually))\b/i, reason: "Corporate salaried employee position" },
-  { regex: /\b(?:benefits\s+package|401\s*k\s+match|health\s+insurance|dental\s+and\s+vision|paid\s+time\s+off|pto\s+days)\b/i, reason: "Employee benefits description (corporate job)" },
-  { regex: /\b(?:join\s+our\s+team\s+full-time|apply\s+at\s+greenhouse\.io|apply\s+via\s+lever\.co|workdayjobs\.com)\b/i, reason: "Corporate ATS recruitment posting" },
-
-  // 6. Investment / Fundraising / Capital solicitations
-  { regex: /\b(?:raising (?:pre-seed|seed|round|\$|₹|funding|capital)|seeking (?:investors|angel|funding|capital)|pitch deck|pre-seed|seed round|series [a-c]|equity only|sweat equity)\b/i, reason: "Investment solicitation or capital raising" },
-
-  // 7. Non-developer / administrative / telemarketing / physical tasks & casual chat
-  { regex: /\b(?:virtual assistant|executive assistant|administrative support|admin assistant|administrative assistant|personal assistant|office assistant|customer support rep|data entry clerk)\b/i, reason: "Administrative or general office support" },
-  { regex: /\b(?:cold\s+calling|appointment\s+setter|telemarketing|call\s+center|door\s+to\s+door|tour\s+guide|storage\s+host|maths?\s+tutor|mock\s+interview)\b/i, reason: "Non-technical physical or telemarketing task" },
-  { regex: /\b(?:someone fun to talk|looking for friends|friendship|chatting|lonely|dating|someone to chat)\b/i, reason: "Casual or social conversation inquiry" },
-
-  // 8. Academic homework & unpaid free help
-  { regex: /\b(?:homework|assignment|classmate|professor|college class)\b/i, reason: "Academic/homework request" },
-  { regex: /\b(?:free help|for free|zero budget|no budget|cannot pay|equity only|unpaid)\b/i, reason: "Unpaid or free-help solicitation" }
-];
-
-// Capability stems for semantic matching against user services
-const DOMAIN_CAPABILITY_STEMS: Record<string, string[]> = {
-  python: ["python", "script", "scripting", "scrape", "scraper", "scraping", "crawler", "playwright", "selenium", "beautifulsoup", "csv", "data export", "cron"],
-  automation: ["automate", "automation", "automated", "workflow", "n8n", "make.com", "zapier", "integromat", "webhook", "crm", "hubspot", "airtable", "sync", "pipeline"],
-  ai: ["ai agent", "ai agents", "llm", "gpt", "claude", "chatbot", "langchain", "crewai", "rag", "openai", "fine-tune"],
-  dev: ["developer", "programmer", "software", "backend", "frontend", "fullstack", "react", "nextjs", "fastapi", "node", "api", "website", "mvp", "bug fix"]
+// Project, Engagement, and Remote Preferences patterns (Phase 3 Opportunity Profile)
+const PROJECT_TYPE_PATTERNS: Record<string, RegExp> = {
+  mvp: /\b(?:mvp|minimum viable product|prototype|proof of concept|v1 launch)\b/i,
+  automation_script: /\b(?:automation|script|scraped?|scraping|sync|crawler|bot|cron)\b/i,
+  api_integration: /\b(?:api|webhook|integrate|integration|endpoints?|rest api|graphql)\b/i,
+  bug_fix: /\b(?:bug|fix|issue|broken|debug|patch|error|crashing)\b/i,
+  fullstack_app: /\b(?:full[- ]?stack|web app|saas application|frontend and backend|dashboard)\b/i,
+  wordpress: /\b(?:wordpress|elementor|woocommerce|wp-admin|wp plugin)\b/i,
+  crypto: /\b(?:crypto|web3|blockchain|solana|ethereum|nft|token|smart contract)\b/i,
+  mobile_native: /\b(?:ios app|android app|swift|kotlin|react native|flutter)\b/i,
+  seo_marketing: /\b(?:seo|content writing|copywriting|backlinks|marketing campaign)\b/i
 };
 
-// Budget patterns
-const BUDGET_PATTERNS: RegExp[] = [
-  /\$\s*([1-9]\d{1,4})(?:\s*-\s*\$?\s*([1-9]\d{1,4}))?(?!\s*(?:k\s*)?(?:mrr|arr|valuation|revenue|annual\s+revenue))\b/i,
-  /\b([1-9]\d{1,4})\s*(?:usd|eur|gbp)\b/i,
-  /\b(?:budget|rate)\s*[:=]\s*\$?\s*([1-9]\d{0,4})/i,
-  /\b(?:\$[1-9]\d*\/hr|\$[1-9]\d*\s*per hour|\d+\$\/hour)\b/i
-];
+const ENGAGEMENT_TYPE_PATTERNS: Record<string, RegExp> = {
+  fixed_price: /\b(?:fixed[- ]?price|flat fee|milestone|per project|\$\s*\d+\s*(?:total|flat|fixed))\b/i,
+  hourly_contract: /\b(?:hourly|\/hr|\/hour|per hour|rate per hour)\b/i,
+  monthly_retainer: /\b(?:monthly retainer|monthly basis|ongoing retainer|per month|\/mo)\b/i
+};
+
+const ONSITE_PATTERNS = /\b(?:on[- ]?site|in[- ]?person|hybrid role|must be (?:located|local) in|local to|relocate|in office)\b/i;
+const REMOTE_PATTERNS = /\b(?:remote|anywhere|work from home|wfh|worldwide|distributed|timezone friendly)\b/i;
+
+function parseJsonArray(val: string | string[] | null | undefined): string[] {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export interface JevDecision {
   is_hiring_client: number;
@@ -85,6 +63,10 @@ export interface JevDecision {
 export interface ScoreResult {
   total_score: number;
   priority: "high" | "medium" | "low";
+  opportunity_class: "direct" | "emerging";
+  opportunity_rationale: string;
+  budget_status: "explicit" | "unstated" | "unpaid";
+  deadline_status: "explicit" | "unstated";
   buying_intent_score: number;
   service_match_score: number;
   recency_score: number;
@@ -93,7 +75,18 @@ export interface ScoreResult {
   feasibility_score: number;
   matched_service_id: number | null;
   explanation: {
+    total_score?: number;
+    priority?: string;
+    opportunity_class: "direct" | "emerging";
+    opportunity_rationale: string;
+    budget_status: "explicit" | "unstated" | "unpaid";
+    deadline_status: "explicit" | "unstated";
     factors: string[];
+    evidence_dimensions: {
+      positive: string[];
+      negative: string[];
+      unknown: string[];
+    };
     evidence_quotes: string[];
     priority_band: string;
     jev_decision?: JevDecision | null;
@@ -102,18 +95,50 @@ export interface ScoreResult {
 
 export class ScoringEngine {
   /**
-   * Fast heuristic pre-filter. Returns [isEligible, reasonIfDisqualified].
+   * Fast heuristic pre-filter. Returns [isEligible, reasonIfDisqualified, reasonCode].
    */
   static evaluatePreFilter(
     title: string,
     body: string,
-    rule?: UserKeywordRule | null
-  ): [boolean, string | null] {
-    const fullText = `${title} ${body}`.toLowerCase();
+    rule?: UserKeywordRule | null,
+    subreddit?: string,
+    flair?: string | null
+  ): [boolean, string | null, string | null] {
+    // 0. Check post flair if available
+    if (flair) {
+      const cleanFlair = flair.toLowerCase();
+      if (/(?:showcase|discussion|feedback|opinion|question|article|blog|guide|tutorial|meme|rant|for\s*hire|offer)/i.test(cleanFlair)) {
+        return [false, `Disqualified post flair: '${flair}'`, "flair_disqualified"];
+      }
+    }
 
+    const cleanTitle = (title || "").trim();
+    const cleanBody = (body || "").trim();
+    if (!cleanTitle && !cleanBody) {
+      return [false, "Empty or malformed post content", "empty_content"];
+    }
+
+    const fullText = `${cleanTitle} \n ${cleanBody}`.toLowerCase();
+
+    // 1. Fast regex disqualification
     for (const item of DISQUALIFYING_PATTERNS) {
       if (item.regex.test(fullText)) {
-        return [false, item.reason];
+        return [false, item.reason, item.reason_code];
+      }
+    }
+
+    // 2. Non-hiring subreddit gate (Re-evaluated for Phase 2)
+    // In discussion subreddits, permit either explicit hiring intent OR strong emerging business problem signals
+    if (subreddit) {
+      const subClean = subreddit.toLowerCase().replace(/^r\//, "").trim();
+      const discussionSubreddits = ["saas", "chatgptcoding", "webdev", "reactjs", "entrepreneur", "technology", "programming"];
+      if (discussionSubreddits.includes(subClean)) {
+        const hasHiringTag = /^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b/i.test(title);
+        const hasDirectHiringLanguage = /\b(?:we are hiring|i am hiring|looking to hire|need to hire|actively hiring|paying \$?\d+|bounty|paid gig)\b/i.test(fullText);
+        const hasEmergingProblem = EMERGING_OPPORTUNITY_PATTERNS.some((pat) => pat.regex.test(fullText));
+        if (!hasHiringTag && !hasDirectHiringLanguage && !hasEmergingProblem) {
+          return [false, `Subreddit r/${subClean} is a discussion forum; post lacks hiring intent or business problem signals`, "discussion_without_clear_opportunity"];
+        }
       }
     }
 
@@ -123,7 +148,7 @@ export class ScoringEngine {
         for (const kw of negatives) {
           const cleanKw = kw.trim().toLowerCase();
           if (cleanKw && fullText.includes(cleanKw)) {
-            return [false, `Matched negative keyword: '${cleanKw}'`];
+            return [false, `Matched negative keyword: '${cleanKw}'`, "negative_keyword_matched"];
           }
         }
       } catch {}
@@ -135,14 +160,15 @@ export class ScoringEngine {
         for (const kw of required) {
           const cleanKw = kw.trim().toLowerCase();
           if (cleanKw && !fullText.includes(cleanKw)) {
-            return [false, `Missing required keyword: '${cleanKw}'`];
+            return [false, `Missing required keyword: '${cleanKw}'`, "missing_required_keyword"];
           }
         }
       } catch {}
     }
 
-    return [true, null];
+    return [true, null, null];
   }
+
 
   /**
    * TypeSafe Jev Decision Model Evaluation.
@@ -189,17 +215,21 @@ export class ScoringEngine {
         if (resp.ok) {
           const data: any = await resp.json();
           const results = data?.results || {};
-          const isHiringVal = results?.is_hiring_client?.value ?? true;
-          const isHiringProb = results?.is_hiring_client?.probability ?? 0.8;
-          const isDisqualVal = results?.is_disqualified?.value ?? false;
-          const isDisqualProb = results?.is_disqualified?.probability ?? 0.1;
+          const isHiringVal = results?.is_hiring_client?.value === true;
+          const isHiringProb = typeof results?.is_hiring_client?.probability === "number"
+            ? results.is_hiring_client.probability
+            : (isHiringVal ? 0.85 : 0.05);
+          const isDisqualVal = results?.is_disqualified?.value === true;
+          const isDisqualProb = typeof results?.is_disqualified?.probability === "number"
+            ? results.is_disqualified.probability
+            : (isDisqualVal ? 0.95 : 0.05);
 
           const decision: JevDecision = {
             is_hiring_client: isHiringProb,
             is_disqualified: isDisqualProb,
             disqualification_reason: results?.is_disqualified?.reason || null,
             subreddit_suitability: results?.subreddit_suitability?.value || "direct_hiring_market",
-            buying_intent_score: results?.buying_intent_score?.value ?? 75,
+            buying_intent_score: results?.buying_intent_score?.value ?? (isHiringVal ? 75 : 10),
             urgency: results?.urgency?.value || "standard",
             confidence: results?.is_hiring_client?.confidence ?? 0.9,
             key_phrases: []
@@ -208,7 +238,7 @@ export class ScoringEngine {
           if (isDisqualVal || decision.is_disqualified > 0.65) {
             return { eligible: false, reason: decision.disqualification_reason || "Disqualified by TypeSafe Jev", decision, error: null };
           }
-          if (!isHiringVal || decision.is_hiring_client < 0.35) {
+          if (!isHiringVal || decision.is_hiring_client < 0.60) {
             return { eligible: false, reason: "Low hiring intent probability from TypeSafe Jev", decision, error: null };
           }
           return { eligible: true, reason: null, decision, error: null };
@@ -273,25 +303,69 @@ export class ScoringEngine {
     services: UserServiceProfile[],
     jevDecision?: JevDecision | null
   ): ScoreResult {
-    const fullText = `${post.title} \n ${post.body || ""}`.toLowerCase();
+    const fullText = `${post.title || ""} \n ${post.body || ""}`.toLowerCase();
     const factors: string[] = [];
     const evidenceQuotes: string[] = [];
+    const evidenceDimensions: { positive: string[]; negative: string[]; unknown: string[] } = {
+      positive: [],
+      negative: [],
+      unknown: []
+    };
 
-    // 1. Buying Intent Score (Max 30)
-    let buyingIntentScore = 0;
+    // 1. Dual Opportunity Class Analysis (Direct Class A vs Emerging Class B)
+    let directIntentScore = 0;
+    const directIntentQuotes: string[] = [];
     for (const pat of BUYING_INTENT_PATTERNS) {
       const match = fullText.match(pat.regex);
       if (match) {
-        buyingIntentScore += pat.weight;
-        factors.push(pat.reason);
-        evidenceQuotes.push(`Intent signal: '${match[0]}' (${pat.reason})`);
+        directIntentScore += pat.weight;
+        directIntentQuotes.push(`Direct hiring signal: '${match[0]}' (${pat.reason})`);
       }
     }
-    buyingIntentScore = Math.min(30, Math.max(0, buyingIntentScore));
 
-    if (jevDecision && jevDecision.is_hiring_client >= 0.7) {
-      buyingIntentScore = Math.max(buyingIntentScore, Math.min(30, Math.round(jevDecision.is_hiring_client * 30)));
-      evidenceQuotes.push(`TypeSafe Jev: ${Math.round(jevDecision.is_hiring_client * 100)}% validated hiring probability`);
+    let emergingIntentScore = 0;
+    const emergingIntentQuotes: string[] = [];
+    for (const pat of EMERGING_OPPORTUNITY_PATTERNS) {
+      const match = fullText.match(pat.regex);
+      if (match) {
+        emergingIntentScore += pat.weight;
+        emergingIntentQuotes.push(`Emerging problem: '${match[0]}' (${pat.reason})`);
+      }
+    }
+
+    const hasCommercialContext = COMMERCIAL_CONTEXT_PATTERNS.some((pat) => pat.test(fullText));
+    if (hasCommercialContext) {
+      emergingIntentScore += 4;
+      evidenceDimensions.positive.push("Commercial/business operational context identified");
+    }
+
+    let opportunityClass: "direct" | "emerging" = "direct";
+    let opportunityRationale = "";
+    let buyingIntentScore = 0;
+
+    const hasHiringTag = /^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b/i.test(post.title);
+    if (directIntentScore >= 8 || hasHiringTag) {
+      opportunityClass = "direct";
+      opportunityRationale = "Direct client hiring opportunity with explicit contract signals (Class A)";
+      buyingIntentScore = Math.min(30, Math.max(0, directIntentScore));
+      evidenceQuotes.push(...directIntentQuotes);
+      evidenceDimensions.positive.push(...directIntentQuotes);
+    } else if (emergingIntentScore >= 6 || (hasCommercialContext && emergingIntentScore >= 4)) {
+      opportunityClass = "emerging";
+      opportunityRationale = "Business process bottleneck or workflow automation hypothesis (Class B)";
+      buyingIntentScore = Math.min(25, Math.max(8, emergingIntentScore + directIntentScore));
+      evidenceQuotes.push(...emergingIntentQuotes);
+      evidenceDimensions.positive.push(...emergingIntentQuotes);
+      evidenceDimensions.unknown.push("Author has not explicitly stated ready-to-hire status (exploratory hypothesis)");
+    } else {
+      opportunityClass = "direct";
+      opportunityRationale = "Potential freelance lead; hiring intent is exploratory or unconfirmed";
+      buyingIntentScore = Math.min(30, Math.max(0, directIntentScore));
+      if (directIntentQuotes.length > 0) {
+        evidenceQuotes.push(...directIntentQuotes);
+        evidenceDimensions.positive.push(...directIntentQuotes);
+      }
+      evidenceDimensions.unknown.push("Commercial buying intent is ambiguous");
     }
 
     // 2. Service Match Score (Max 25)
@@ -367,6 +441,21 @@ export class ScoringEngine {
         }
       }
 
+      // Check preferred project types
+      const preferredProjectTypes = parseJsonArray(service.preferred_project_types);
+      for (const pt of preferredProjectTypes) {
+        const cleanPt = pt.toLowerCase().trim();
+        const pat = PROJECT_TYPE_PATTERNS[cleanPt] || new RegExp(`\\b${cleanPt}\\b`, "i");
+        if (pat.test(fullText)) {
+          serviceScore += 3;
+          matchedTerms.push(`preferred:${cleanPt}`);
+          evidenceQuotes.push(`Matches preferred project type: ${cleanPt}`);
+          evidenceDimensions.positive.push(`Matches preferred project type: ${cleanPt}`);
+          factors.push(`Matches preferred project type: ${cleanPt}`);
+          break;
+        }
+      }
+
       if (serviceScore > bestServiceMatch) {
         bestServiceMatch = serviceScore;
         matchedServiceId = service.id;
@@ -375,12 +464,15 @@ export class ScoringEngine {
 
       if (matchedTerms.length > 0) {
         evidenceQuotes.push(`Matched service capabilities: ${matchedTerms.slice(0, 4).join(", ")}`);
+        evidenceDimensions.positive.push(`Matched capabilities: ${matchedTerms.slice(0, 4).join(", ")}`);
       }
     }
 
     const serviceMatchScore = Math.min(25, bestServiceMatch > 0 ? bestServiceMatch : (services.length === 0 ? 15 : 0));
     if (bestServiceName) {
       factors.push(`Aligned with service profile: "${bestServiceName}"`);
+    } else {
+      evidenceDimensions.unknown.push("No direct service capability keywords matched");
     }
 
     // 3. Recency Score (Max 15)
@@ -389,8 +481,11 @@ export class ScoringEngine {
     const ageHours = Math.max(0, (nowTime - postTime) / (1000 * 60 * 60));
 
     let recencyScore = 15;
-    if (ageHours <= 2.0) recencyScore = 15;
-    else if (ageHours <= 6.0) recencyScore = 12;
+    if (ageHours <= 2.0) {
+      recencyScore = 15;
+      evidenceQuotes.push(`Posted very recently (~${Math.round(ageHours * 60)} minutes ago) — prime outreach window`);
+      evidenceDimensions.positive.push(`Very recent (~${Math.round(ageHours * 60)}m ago)`);
+    } else if (ageHours <= 6.0) recencyScore = 12;
     else if (ageHours <= 12.0) recencyScore = 9;
     else if (ageHours <= 24.0) recencyScore = 6;
     else if (ageHours <= 48.0) recencyScore = 4;
@@ -409,30 +504,178 @@ export class ScoringEngine {
     if (hasBullets) {
       specificityScore += 3;
       evidenceQuotes.push("Itemized requirements or deliverables provided");
+      evidenceDimensions.positive.push("Structured requirements or bullet deliverables");
     }
     if (hasTechnicalTerms) specificityScore += 3;
 
     specificityScore = Math.min(10, Math.max(0, specificityScore));
     factors.push("Technical scope and requirements described");
 
-    // 5. Payment Evidence (Max 10)
-    let paymentEvidenceScore = 2;
-    for (const bPat of BUDGET_PATTERNS) {
-      const match = fullText.match(bPat);
-      if (match) {
+    // 5. Payment Evidence & Budget Status (Section 4.3)
+    let paymentEvidenceScore = 4;
+    let budgetStatus: "explicit" | "unstated" | "unpaid" = "unstated";
+
+    const hasNegativePayment = NEGATIVE_PAYMENT_PATTERNS.some((pat) => pat.test(fullText));
+    if (hasNegativePayment) {
+      budgetStatus = "unpaid";
+      paymentEvidenceScore = 0;
+      evidenceDimensions.negative.push("Explicit request for unpaid / volunteer / equity-only work");
+      factors.push("Unpaid or free engagement");
+    } else {
+      let foundBudgetStr = "";
+      for (const bPat of BUDGET_PATTERNS) {
+        const match = fullText.match(bPat);
+        if (match) {
+          foundBudgetStr = match[0];
+          break;
+        }
+      }
+
+      if (foundBudgetStr) {
+        budgetStatus = "explicit";
         paymentEvidenceScore = 10;
-        evidenceQuotes.push(`Stated budget/payment evidence found: '${match[0]}'`);
+        evidenceQuotes.push(`Stated budget/payment evidence found: '${foundBudgetStr}'`);
+        evidenceDimensions.positive.push(`Explicit monetary compensation stated: '${foundBudgetStr}'`);
         factors.push("Explicit monetary compensation or hourly rate stated");
-        break;
+      } else if (/\b(?:paid|pay|compensation|invoice|paypal|stripe|hourly)\b/i.test(fullText)) {
+        budgetStatus = "explicit";
+        paymentEvidenceScore = 6;
+        evidenceQuotes.push("Mentions paid engagement or payment mechanism");
+        evidenceDimensions.positive.push("Mentions paid engagement or payment mechanism");
+      } else {
+        budgetStatus = "unstated";
+        paymentEvidenceScore = 4;
+        evidenceDimensions.unknown.push("Budget unstated: fee expectations to be qualified during discovery");
       }
     }
-    if (paymentEvidenceScore < 10 && /\b(?:paid|pay|compensation|invoice|paypal|stripe|hourly)\b/i.test(fullText)) {
-      paymentEvidenceScore = 6;
-      evidenceQuotes.push("Mentions paid engagement or payment mechanism");
+
+    const matchedService = services.find((s) => s.id === matchedServiceId) || services[0];
+    if (matchedService) {
+      const preferredEngagements = parseJsonArray(matchedService.preferred_engagement_types);
+      for (const eng of preferredEngagements) {
+        const cleanEng = eng.toLowerCase().trim();
+        const engPat = ENGAGEMENT_TYPE_PATTERNS[cleanEng] || new RegExp(`\\b${cleanEng}\\b`, "i");
+        if (engPat.test(fullText)) {
+          paymentEvidenceScore = Math.min(10, paymentEvidenceScore + 2);
+          evidenceQuotes.push(`Matches preferred engagement: ${cleanEng.replace(/_/g, " ")}`);
+          evidenceDimensions.positive.push(`Matches preferred engagement: ${cleanEng.replace(/_/g, " ")}`);
+          break;
+        }
+      }
     }
 
-    // 6. Feasibility & User Capability Fit (Max 10)
-    const feasibilityScore = 8; // Standard freelance scope baseline
+    // 6. Deadline Evidence & Status
+    let deadlineStatus: "explicit" | "unstated" = "unstated";
+    const hasDeadline = DEADLINE_PATTERNS.some((pat) => pat.test(fullText));
+    if (hasDeadline) {
+      deadlineStatus = "explicit";
+      evidenceQuotes.push("Urgent timeline or explicit deadline indicated");
+      evidenceDimensions.positive.push("Urgent timeline or explicit deadline indicated");
+    } else {
+      deadlineStatus = "unstated";
+      evidenceDimensions.unknown.push("Timeline unstated: project schedule to be confirmed");
+    }
+
+    // 7. Feasibility & User Capability Fit (Max 10)
+    let feasibilityScore = 8; // Standard freelance scope baseline
+    if (matchedService) {
+      const excludedWork = parseJsonArray(matchedService.excluded_work);
+      for (const excl of excludedWork) {
+        const cleanExcl = excl.toLowerCase().trim();
+        if (cleanExcl && fullText.includes(cleanExcl)) {
+          feasibilityScore = 2;
+          evidenceDimensions.negative.push(`Mentions excluded work preference: '${cleanExcl}'`);
+          factors.push(`Mentions excluded work preference: '${cleanExcl}'`);
+          break;
+        }
+      }
+
+      const excludedProjectTypes = parseJsonArray(matchedService.excluded_project_types);
+      for (const exclPt of excludedProjectTypes) {
+        const cleanExcl = exclPt.toLowerCase().trim();
+        const exclPat = PROJECT_TYPE_PATTERNS[cleanExcl] || new RegExp(`\\b${cleanExcl}\\b`, "i");
+        if (exclPat.test(fullText)) {
+          feasibilityScore = 2;
+          evidenceDimensions.negative.push(`Matches excluded project type: ${cleanExcl}`);
+          factors.push(`Matches excluded project type: ${cleanExcl}`);
+          break;
+        }
+      }
+
+      if (matchedService.remote_preferences) {
+        const pref = matchedService.remote_preferences.toLowerCase().trim();
+        if (pref === "remote_only") {
+          if (ONSITE_PATTERNS.test(fullText)) {
+            feasibilityScore = 2;
+            evidenceDimensions.negative.push("Requires onsite presence (mismatch with remote-only preference)");
+            factors.push("Requires onsite presence (mismatch with remote-only preference)");
+          } else if (REMOTE_PATTERNS.test(fullText)) {
+            evidenceDimensions.positive.push("Remote work explicitly confirmed");
+          }
+        } else if (pref === "us_only") {
+          if (/\b(?:eu only|uk only|canada only|asia only|india only|australia only|must be in europe)\b/i.test(fullText)) {
+            feasibilityScore = 3;
+            evidenceDimensions.negative.push("Regional mismatch: Non-US requirement (profile is US-only)");
+            factors.push("Regional mismatch: Non-US requirement (profile is US-only)");
+          }
+        }
+      }
+    }
+
+    // 8. JEV Recalibration (if available)
+    if (jevDecision) {
+      if (jevDecision.is_hiring_client >= 0.7) {
+        opportunityClass = "direct";
+        opportunityRationale = "Direct hiring probability validated by TypeSafe Jev (Class A)";
+        buyingIntentScore = Math.max(buyingIntentScore, Math.min(30, Math.round(jevDecision.is_hiring_client * 30)));
+        evidenceQuotes.push(`TypeSafe Jev: ${Math.round(jevDecision.is_hiring_client * 100)}% validated hiring probability`);
+        evidenceDimensions.positive.push(`TypeSafe Jev: ${Math.round(jevDecision.is_hiring_client * 100)}% hiring probability`);
+      } else if (jevDecision.subreddit_suitability === "business_problem_signal" && opportunityClass !== "direct") {
+        opportunityClass = "emerging";
+        opportunityRationale = "Business problem signal validated by TypeSafe Jev (Class B)";
+        evidenceDimensions.positive.push("TypeSafe Jev: Subreddit context flagged as business problem signal");
+      }
+
+      if (jevDecision.urgency === "immediate") {
+        deadlineStatus = "explicit";
+        evidenceQuotes.push("TypeSafe Jev: Immediate timeline / high client urgency detected");
+        evidenceDimensions.positive.push("TypeSafe Jev: Immediate urgency");
+      }
+    }
+
+    // Opportunity Class Hard Gate:
+    // Direct requires intent >= 8, Emerging requires intent/pain >= 6
+    const minIntentReq = opportunityClass === "direct" ? 8 : 6;
+    if (buyingIntentScore < minIntentReq) {
+      return {
+        total_score: 0,
+        priority: "low",
+        opportunity_class: opportunityClass,
+        opportunity_rationale: opportunityRationale,
+        budget_status: budgetStatus,
+        deadline_status: deadlineStatus,
+        buying_intent_score: buyingIntentScore,
+        service_match_score: serviceMatchScore,
+        recency_score: recencyScore,
+        specificity_score: specificityScore,
+        payment_evidence_score: paymentEvidenceScore,
+        feasibility_score: feasibilityScore,
+        matched_service_id: matchedServiceId,
+        explanation: {
+          total_score: 0,
+          priority: "low",
+          opportunity_class: opportunityClass,
+          opportunity_rationale: opportunityRationale,
+          budget_status: budgetStatus,
+          deadline_status: deadlineStatus,
+          factors: [`Disqualified: No verified commercial hiring intent or business problem signal (score ${buyingIntentScore} < ${minIntentReq})`],
+          evidence_dimensions: evidenceDimensions,
+          evidence_quotes: [],
+          priority_band: "LOW",
+          jev_decision: jevDecision || null
+        }
+      };
+    }
 
     // Total Score Calculation (0 - 100)
     let totalScore = Math.min(
@@ -449,6 +692,7 @@ export class ScoringEngine {
     if (services.length > 0 && bestServiceMatch < 6) {
       totalScore = Math.min(30, totalScore);
       factors.push("Insufficient alignment with user's specific services (capped at 30)");
+      evidenceDimensions.unknown.push("Low service alignment");
     }
 
     // Priority Banding
@@ -456,9 +700,29 @@ export class ScoringEngine {
     if (totalScore >= 70) priority = "high";
     else if (totalScore >= 50) priority = "medium";
 
+    // Synthesize Strategic Client Approach (Phase 7)
+    const matchedServiceObj = matchedServiceId && services.length > 0
+      ? services.find(s => s.id === matchedServiceId) || null
+      : null;
+
+    const approachData = LeadIntelligenceEngine.synthesizeClientApproach(
+      post.title,
+      post.body || "",
+      opportunityClass,
+      budgetStatus,
+      deadlineStatus,
+      totalScore,
+      matchedServiceObj,
+      evidenceQuotes
+    );
+
     return {
       total_score: totalScore,
       priority,
+      opportunity_class: opportunityClass,
+      opportunity_rationale: opportunityRationale,
+      budget_status: budgetStatus,
+      deadline_status: deadlineStatus,
       buying_intent_score: buyingIntentScore,
       service_match_score: serviceMatchScore,
       recency_score: recencyScore,
@@ -466,11 +730,27 @@ export class ScoringEngine {
       payment_evidence_score: paymentEvidenceScore,
       feasibility_score: feasibilityScore,
       matched_service_id: matchedServiceId,
+      client_approach: approachData,
+      extracted_problem: approachData.extracted_problem,
+      potential_solution: approachData.potential_solution,
+      technologies_involved: approachData.technologies_involved,
+      approach_pitch_type: approachData.pitch_type,
       explanation: {
-        factors,
-        evidence_quotes: Array.from(new Set(evidenceQuotes)).slice(0, 4),
+        total_score: totalScore,
+        priority,
+        opportunity_class: opportunityClass,
+        opportunity_rationale: opportunityRationale,
+        budget_status: budgetStatus,
+        factors: Array.from(new Set([...factors, ...evidenceQuotes, ...evidenceDimensions.negative, ...evidenceDimensions.unknown])),
+        evidence_dimensions: evidenceDimensions,
+        evidence_quotes: Array.from(new Set(evidenceQuotes)).slice(0, 8),
         priority_band: priority.toUpperCase(),
-        jev_decision: jevDecision || null
+        jev_decision: jevDecision || null,
+        client_approach: approachData,
+        extracted_problem: approachData.extracted_problem,
+        potential_solution: approachData.potential_solution,
+        technologies_involved: approachData.technologies_involved,
+        approach_pitch_type: approachData.pitch_type
       }
     };
   }

@@ -1,0 +1,458 @@
+{
+  "rule_version": "1.0.0",
+  "updated_at": "2026-10-28T22:00:00Z",
+  "description": "Unified versioned scoring specification for Reddit Leads Finder across Python backend and Cloudflare Worker runtimes.",
+  "scoring_weights": {
+    "buying_intent": 0.35,
+    "service_match": 0.30,
+    "recency": 0.10,
+    "specificity": 0.10,
+    "payment_evidence": 0.10,
+    "feasibility": 0.05
+  },
+  "thresholds": {
+    "default_min_intent_score": 50,
+    "direct_buying_intent_hard_gate": 8,
+    "emerging_buying_intent_hard_gate": 6,
+    "service_match_hard_gate": 6,
+    "priority_high_min_score": 75,
+    "priority_medium_min_score": 50
+  },
+  "pre_filter": {
+    "disqualifying_patterns": [
+      {
+        "pattern": "^\\[(?:offer|for hire|forhire|selling|service|freelancer|available)\\]|\\b\\[(?:offer|for hire|forhire|selling|service|freelancer|available)\\]|\\bfor hire\\b",
+        "reason": "Self-promotional contractor advertisement",
+        "reason_code": "self_promotion"
+      },
+      {
+        "pattern": "\\b(?:hire me|open to work|looking for a job|seeking a role|open to opportunities|available for work|available for hire)\\b",
+        "reason": "Job seeker looking for employment",
+        "reason_code": "job_seeker"
+      },
+      {
+        "pattern": "\\b(?:i am a freelancer|i am offering|offering my services|hire us|my portfolio|check out my portfolio|resume)\\b",
+        "reason": "Self-promotional contractor advertisement",
+        "reason_code": "self_promotion"
+      },
+      {
+        "pattern": "\\b(?:i will (?:build|cut|help|do|create|fix|audit|automate)|i'll (?:build|cut|help|do|create|fix|audit|automate)|let me (?:build|help|audit|automate)|hire my|my services include|dm me if you need|offering my services)\\b",
+        "reason": "Freelancer self-pitch without tag",
+        "reason_code": "self_promotion"
+      },
+      {
+        "pattern": "^(?:built|i built|we built|i made|we made|i created|we created|introducing|announcing|showcase|show hn|my new)\\b",
+        "reason": "Self-promotional project showcase",
+        "reason_code": "self_promotion"
+      },
+      {
+        "pattern": "\\b(?:i(?:'m| am|’m)|we(?:'re| are|’re))\\s+(?:building|launching|creating|developing|working on|making|releasing|shipping)\\b",
+        "reason": "Author building/launching own project, not hiring",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:would you (?:use|pay|try|buy)|what do you (?:all )?think of|feedback on (?:my|our)|roast (?:my|our)|validate (?:my|our)|thoughts on (?:my|our)|looking for feedback|feedback wanted)\\b",
+        "reason": "Project feedback or validation request, not hiring",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:check out (?:my|our)|i created (?:a|an)|built (?:a|an)|we built (?:a|an)|i made (?:a|an)|we made (?:a|an)|my new tool|my new app|my new saas|mvp is live|just launched)\\b",
+        "reason": "Self-promotional project showcase",
+        "reason_code": "self_promotion"
+      },
+      {
+        "pattern": "\\b(?:beta testers?|sign up for the waitlist|waitlist is live|join the waitlist|pre-launch|early access)\\b",
+        "reason": "Product waitlist or beta tester recruitment",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:side project|weekend project|built this (?:tool|app|site|scraper|script|saas))\\b",
+        "reason": "Side project showcase",
+        "reason_code": "self_promotion"
+      },
+      {
+        "pattern": "\\b(?:check out my project|feedback on my saas|i made this|showcase|built an? (?:open[- ]source|tool|app|workflow|saas|dashboard|bot|script|library)|we built|we launched)\\b",
+        "reason": "Self-promotional showcase without hiring intent",
+        "reason_code": "self_promotion"
+      },
+      {
+        "pattern": "\\b(?:\\[(?:showcase|project|discussion|tutorial|guide|open source|oss|free tool)\\]|github included|repo in comments|github\\.com\\/[a-z0-9_.-]+\\/[a-z0-9_.-]+)\\b",
+        "reason": "Open-source project or repository share",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:building in public|build in public|day \\d+ of|month \\d+ (?:day \\d+ )?of|my journey|devlog|progress update|milestone reached)\\b",
+        "reason": "Building in public devlog or progress update",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "^(?:the illusion of|why we |why you |why most |how we |lessons learned|an uncomfortable truth|my thoughts on|stop using|the problem with|guide to|tutorial:)\\b",
+        "reason": "Thought leadership essay, tutorial or opinion piece",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:confuse architectural laziness|bloated saas|modern cloud landscape|unpopular opinion|hot take|state of the industry)\\b",
+        "reason": "Industry opinion or critique",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:what is your favorite|what are your favorite|what are you using for|best tool for|recommend me a (?:tool|software|saas|app|crm|platform)|which (?:tool|software|saas|service) do you recommend)\\b",
+        "reason": "Discussion asking for tool/software recommendations",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:how do you (?:all|guys|people) (?:manage|handle|track|organize))\\b",
+        "reason": "Community question about general workflow",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:daily thread|weekly thread|monthly thread|what are you working on|discussion thread|megathread|pinned thread|community spotlight)\\b",
+        "reason": "Community discussion megathread",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:what'?s the (?:most|best)|how do you (?:handle|deal|solve)|what are your thoughts on|an update from|my story|story of how|ama\\b|ask me anything)\\b",
+        "reason": "Community question, AMA, or personal story",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:i need a job|looking for guidance|what to do next|career advice|how to get hired|can't find a job|job hunt|struggling to find|burnt out|venting|need advice on my career)\\b",
+        "reason": "Job seeker or career advice inquiry",
+        "reason_code": "job_seeker"
+      },
+      {
+        "pattern": "\\b(?:full-time\\s+w-?2|w-?2\\s+position|w-?2\\s+employee|w-?2\\s+only|full-time\\s+employee|corporate\\s+role)\\b",
+        "reason": "Corporate W-2 employment, not freelance contract",
+        "reason_code": "full_time_employment"
+      },
+      {
+        "pattern": "\\b(?:salary\\s*:\\s*\\$?\\d{2,3}k|\\$?\\d{2,3}k\\s*-\\s*\\$?\\d{2,3}k\\s*\\/?(?:year|yr|annually)?|\\$\\d{2,3},\\d{3}\\s*\\/?(?:year|yr|annually))\\b",
+        "reason": "Corporate salaried employee position",
+        "reason_code": "full_time_employment"
+      },
+      {
+        "pattern": "\\b(?:benefits\\s+package|401\\s*k\\s+match|health\\s+insurance|dental\\s+and\\s+vision|paid\\s+time\\s+off|pto\\s+days)\\b",
+        "reason": "Employee benefits description (corporate job)",
+        "reason_code": "full_time_employment"
+      },
+      {
+        "pattern": "\\b(?:join\\s+our\\s+team\\s+full-time|apply\\s+at\\s+greenhouse\\.io|apply\\s+via\\s+lever\\.co|workdayjobs\\.com)\\b",
+        "reason": "Corporate ATS recruitment posting",
+        "reason_code": "full_time_employment"
+      },
+      {
+        "pattern": "\\b(?:raising (?:pre-seed|seed|round|\\$|₹|funding|capital)|seeking (?:investors|angel|funding|capital)|pitch deck|pre-seed|seed round|series [a-c])\\b",
+        "reason": "Investment solicitation or capital raising",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:virtual assistant|executive assistant|administrative support|admin assistant|administrative assistant|personal assistant|office assistant|customer support rep|data entry clerk)\\b",
+        "reason": "Administrative or general office support",
+        "reason_code": "non_technical"
+      },
+      {
+        "pattern": "\\b(?:cold\\s+calling|appointment\\s+setter|telemarketing|call\\s+center|door\\s+to\\s+door|tour\\s+guide|storage\\s+host|maths?\\s+tutor|mock\\s+interview)\\b",
+        "reason": "Non-technical physical or telemarketing task",
+        "reason_code": "non_technical"
+      },
+      {
+        "pattern": "\\b(?:someone fun to talk|looking for friends|friendship|chatting|lonely|dating|someone to chat)\\b",
+        "reason": "Casual or social conversation inquiry",
+        "reason_code": "discussion_without_clear_opportunity"
+      },
+      {
+        "pattern": "\\b(?:homework|assignment|classmate|professor|college class)\\b",
+        "reason": "Academic/homework request",
+        "reason_code": "homework_or_academic"
+      },
+      {
+        "pattern": "\\b(?:free help|for free|zero budget|no budget|cannot pay|can't pay|equity only|sweat equity|volunteer|rev-?share only|revshare only|work for free|exposure only|unpaid)\\b",
+        "reason": "Unpaid or free-help solicitation",
+        "reason_code": "unpaid_or_free_work"
+      }
+    ],
+    "disqualified_flairs": [
+      "for hire",
+      "[for hire]",
+      "showcase",
+      "discussion",
+      "feedback"
+    ],
+    "discussion_subreddits": [
+      "saas",
+      "smallbusiness",
+      "entrepreneur",
+      "startups",
+      "business",
+      "marketing"
+    ]
+  },
+  "buying_intent": {
+    "patterns": [
+      {
+        "pattern": "^\\[(?:hiring|task|paid|bounty|job)\\]|\\b\\[(?:hiring|task|paid|bounty|job)\\]\\b",
+        "weight": 12,
+        "reason": "Hiring/Task tag identified"
+      },
+      {
+        "pattern": "\\b(?:we are hiring|i am hiring|currently hiring|looking to hire|need to hire|actively hiring|hiring for|hiring a|hiring an|seeking a|seeking an)\\b",
+        "weight": 10,
+        "reason": "Explicit hiring language"
+      },
+      {
+        "pattern": "\\b(?:looking for (?:a |someone to |an? )?(?:developer|freelancer|consultant|specialist|expert|engineer|programmer|contractor|builder|coder|scripter))\\b",
+        "weight": 10,
+        "reason": "Seeking dedicated professional"
+      },
+      {
+        "pattern": "\\b(?:need someone to (?:build|code|script|automate|scrape|fix|create|develop|integrate|sync|set up|write))\\b",
+        "weight": 10,
+        "reason": "Direct development request"
+      },
+      {
+        "pattern": "\\b(?:looking for a (?:python|react|fullstack|backend|frontend|ai|n8n|zapier|web|software) dev(?:eloper)?)\\b",
+        "weight": 10,
+        "reason": "Seeking specific tech developer"
+      },
+      {
+        "pattern": "\\b(?:(?:i am |we are )?willing to pay (?:upfront|half|\\$|well|hourly|fixed|for quality|for someone|rates|for this)|\\b(?:paid gig|paid job|paid work)\\b|(?:i |we )?can pay (?:via|\\$|upfront|hourly|fixed|upon|invoice)|flat fee|fixed price|fixed compensation)\\b",
+        "weight": 8,
+        "reason": "Explicit confirmation of payment"
+      },
+      {
+        "pattern": "\\b(?:bounty|paid task|paying \\$?\\d+|willing to compensate|fixed compensation)\\b",
+        "weight": 8,
+        "reason": "Bounty or paid task stated"
+      },
+      {
+        "pattern": "\\b(?:budget|rate|hourly rate)\\s*[:\\$]?\\s*\\$?\\d+",
+        "weight": 8,
+        "reason": "Concrete budget or compensation figure stated"
+      },
+      {
+        "pattern": "\\b(?:need help (?:automating|building|fixing|implementing|creating|setting up|scraping))\\b",
+        "weight": 7,
+        "reason": "Direct implementation assistance request"
+      },
+      {
+        "pattern": "\\b(?:can anyone (?:build|develop|automate|fix|recommend a dev|code a script))\\b",
+        "weight": 6,
+        "reason": "Request for service builder"
+      },
+      {
+        "pattern": "\\b(?:(?:send|dm|pm) (?:me )?(?:your )?(?:portfolio|rates|github|resume|quote)|quote me your rates|send your hourly rate)\\b",
+        "weight": 6,
+        "reason": "Direct invitation for freelancer proposals"
+      }
+    ]
+  },
+  "emerging_opportunities": {
+    "patterns": [
+      {
+        "pattern": "\\b(?:manually\\s+(?:copying|entering|inputting|exporting|downloading|updating|formatting|transferring|matching|matches|reconciling|reconcile|processing)|spending hours\\s+(?:copying|entering|doing)|doing this (?:manually|by hand)|tedious manual process|repetitive manual (?:task|work|process)|(?:manual|workflow)\\s+bottleneck|massive bottleneck|waste (?:hours|time))\\b",
+        "weight": 8,
+        "reason": "Repetitive manual work bottleneck"
+      },
+      {
+        "pattern": "\\b(?:need to sync|connect (?:our|my)?\\s*(?:crm|airtable|sheets?|database|shopify|stripe|hubspot|quickbooks|notion)|(?:sync|syncing|integrate|integration|reconciliation)\\s+between\\s+[a-z0-9_.-]+\\s+and\\s+[a-z0-9_.-]+|integrate\\s+[a-z0-9_.-]+\\s+with\\s+[a-z0-9_.-]+|automate (?:our|my)?\\s*(?:workflow|pipeline|process|intake|reporting|data flow)|streamline (?:our|my)?\\s*process|webhook between|webhook to)\\b",
+        "weight": 8,
+        "reason": "Workflow integration or synchronization bottleneck"
+      },
+      {
+        "pattern": "\\b(?:is there (?:a way|an? (?:integration|tool|script|automation|solution))|can (?:someone|this) be automated|how can i automate|can we automate|need a script to (?:scrape|extract|sync|convert|automate|export)|looking for a (?:solution|tool|way) to automate|custom\\s+(?:script|automation|tool|software|integration)|pay someone to (?:build|make|create|write|automate)|build an internal tool)\\b",
+        "weight": 8,
+        "reason": "Automation inquiry or custom tooling request"
+      },
+      {
+        "pattern": "\\b(?:struggling with (?:our|my)?\\s*(?:pipeline|data extraction|scraping|integration|reporting)|data is siloed|exporting data from\\s+[a-z0-9_.-]+\\s+to|extract data from|pull data from)\\b",
+        "weight": 6,
+        "reason": "Data flow or extraction pain point"
+      },
+      {
+        "pattern": "\\b(?:outgrown\\s*(?:zapier|airtable|sheets?|excel)|zapier is too expensive|need a custom alternative to|custom integration needed)\\b",
+        "weight": 6,
+        "reason": "Outgrown existing manual or low-code stack"
+      }
+    ],
+    "commercial_context_patterns": [
+      "\\b(?:our business|my business|our clients?|my clients?|our agency|my agency|our company|my company|our team|my team|our customers?|ecommerce store|shopify store|operations team|in our workflow)\\b",
+      "\\b(?:founder|co-founder|business owner|agency owner|operator|cto|head of ops|operations manager)\\b"
+    ]
+  },
+  "payment_evidence": {
+    "positive_patterns": [
+      "\\$\\s*([1-9][0-9,]{1,6})(?:\\s*-\\s*\\$?\\s*([1-9][0-9,]{1,6}))?(?!\\s*(?:k\\s*)?(?:mrr|arr|valuation|revenue|annual\\s+revenue))\\b",
+      "\\b([1-9][0-9,]{1,6})\\s*(?:usd|eur|gbp)\\b",
+      "\\b(?:budget|rate)\\s*(?:is\\s*|[:=]\\s*)?\\$?\\s*([1-9][0-9,]{0,6})",
+      "\\b(?:\\$[1-9]\\d*\\/hr|\\$[1-9]\\d*\\s*per hour|\\d+\\$\\bin hour|\\d+\\$\\b\\/hour)\\b",
+      "\\b(?:paid gig|paid job|paid task|paying \\$?\\d+|willing to compensate|paid via|payment via (?:stripe|paypal|invoice)|fixed price|fixed compensation)\\b"
+    ],
+    "negative_patterns": [
+      "\\b(?:unpaid|for free|zero budget|no budget|cannot pay|can't pay|equity only|sweat equity|volunteer|rev-?share only|revshare only|work for free|exposure only)\\b"
+    ]
+  },
+  "deadline_evidence": {
+    "patterns": [
+      "\\b(?:urgent|urgently|asap|within \\d+ (?:days|weeks|hours)|deadline\\s*[:=]|by (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next week|end of month))\\b"
+    ]
+  },
+  "domain_capability_stems": {
+    "python": [
+      "python",
+      "script",
+      "scripting",
+      "scrape",
+      "scraper",
+      "scraping",
+      "crawler",
+      "playwright",
+      "selenium",
+      "beautifulsoup",
+      "csv",
+      "data export",
+      "cron"
+    ],
+    "automation": [
+      "automate",
+      "automation",
+      "automated",
+      "workflow",
+      "n8n",
+      "make.com",
+      "zapier",
+      "integromat",
+      "webhook",
+      "crm",
+      "hubspot",
+      "airtable",
+      "sync",
+      "pipeline"
+    ],
+    "ai": [
+      "ai agent",
+      "ai agents",
+      "llm",
+      "gpt",
+      "claude",
+      "chatbot",
+      "langchain",
+      "crewai",
+      "rag",
+      "openai",
+      "fine-tune"
+    ],
+    "dev": [
+      "developer",
+      "programmer",
+      "software",
+      "backend",
+      "frontend",
+      "fullstack",
+      "react",
+      "nextjs",
+      "fastapi",
+      "node",
+      "api",
+      "website",
+      "mvp",
+      "bug fix"
+    ]
+  },
+  "personalization_modifiers": {
+    "preferred_project_type_bonus": 3,
+    "excluded_project_type_penalty_score": 2,
+    "remote_mismatch_penalty_score": 2,
+    "preferred_engagement_type_bonus": 2
+  },
+  "reason_codes": {
+    "self_promotion": {
+      "label": "Self-Promotion / For Hire",
+      "desc": "Poster is offering their own services rather than hiring a freelancer",
+      "category": "disqualification"
+    },
+    "job_seeker": {
+      "label": "Job Seeker / Looking for Work",
+      "desc": "Poster seeks employment rather than offering a client contract",
+      "category": "disqualification"
+    },
+    "homework_or_academic": {
+      "label": "Homework / Academic",
+      "desc": "Student assignments, course questions or academic inquiries",
+      "category": "disqualification"
+    },
+    "full_time_employment": {
+      "label": "Full-Time Corporate Employment",
+      "desc": "Salaried/W-2 corporate recruitment rather than freelance contract",
+      "category": "disqualification"
+    },
+    "unpaid_or_free_work": {
+      "label": "Unpaid / Free Work",
+      "desc": "Unpaid, equity-only, or volunteer request without commercial compensation",
+      "category": "disqualification"
+    },
+    "non_technical": {
+      "label": "Non-Technical / Physical Goods",
+      "desc": "Physical merchandise, construction, or out-of-scope manual tasks",
+      "category": "disqualification"
+    },
+    "discussion_without_clear_opportunity": {
+      "label": "Discussion / General Chat",
+      "desc": "General industry discussion or critique with no commercial problem or hiring intent",
+      "category": "disqualification"
+    },
+    "flair_disqualified": {
+      "label": "Disqualified Flair",
+      "desc": "Post flair explicitly excluded by subreddit configuration (e.g. Showcase or For Hire)",
+      "category": "disqualification"
+    },
+    "low_buying_intent": {
+      "label": "Low Buying Intent",
+      "desc": "Buying intent score below hard gate threshold",
+      "category": "gate_rejection"
+    },
+    "no_service_match": {
+      "label": "No Service Match",
+      "desc": "No alignment with any active user service capabilities",
+      "category": "gate_rejection"
+    },
+    "below_scoring_threshold": {
+      "label": "Below Scoring Threshold",
+      "desc": "Composite score below user-configured minimum intent threshold",
+      "category": "gate_rejection"
+    },
+    "below_notification_threshold": {
+      "label": "Below Notification Threshold",
+      "desc": "Score below user's threshold for instant push notification",
+      "category": "notification_filter"
+    },
+    "duplicate": {
+      "label": "Duplicate Post",
+      "desc": "Reddit post ID already scanned and ingested for this user",
+      "category": "deduplication"
+    }
+  },
+  "client_approach_taxonomy": {
+    "pitch_types": {
+      "fixed_price_mvp": {
+        "label": "Fixed-Price MVP",
+        "badge": "Fixed-Price MVP",
+        "description": "Concrete project scope with explicit deliverables or budget; ideal for building an initial working prototype with milestone pricing."
+      },
+      "hourly_troubleshooting": {
+        "label": "Hourly Troubleshooting Sprint",
+        "badge": "Hourly Troubleshooting",
+        "description": "Urgent technical assistance, debugging error logs, fixing broken integrations, or diagnostics on an existing codebase."
+      },
+      "exploratory_discovery_audit": {
+        "label": "Exploratory Discovery Audit",
+        "badge": "Discovery Audit",
+        "description": "Emerging business problem or workflow bottleneck with unstated scope or budget; low-risk paid discovery or architecture mapping."
+      },
+      "monthly_retainer": {
+        "label": "Monthly Retainer / Ongoing Care",
+        "badge": "Monthly Retainer",
+        "description": "Recurring data scraping, ongoing workflow maintenance, API monitoring, or fractional engineering support."
+      }
+    }
+  }
+}

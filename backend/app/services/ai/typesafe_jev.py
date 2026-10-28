@@ -99,6 +99,22 @@ class TypeSafeJevClient:
             disqualified = True
             disqual_prob = 0.965
             disqual_reason = "Self-promotional project showcase or open-source repository"
+        elif re.search(r"\b(?:i(?:'m| am|’m)|we(?:'re| are|’re))\s+(?:building|launching|creating|developing|working on|making|releasing|shipping)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.965
+            disqual_reason = "Author building or launching own project, not hiring"
+        elif re.search(r"\b(?:would you (?:use|pay|try|buy)|what do you (?:all )?think of|feedback on (?:my|our)|roast (?:my|our)|validate (?:my|our)|thoughts on (?:my|our)|looking for feedback|feedback wanted)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.965
+            disqual_reason = "Project feedback or validation request, not hiring"
+        elif re.search(r"^(?:the illusion of|why we |why you |why most |how we |lessons learned|an uncomfortable truth|my thoughts on|stop using|the problem with|guide to|tutorial:)\b|\b(?:confuse architectural laziness|bloated saas|modern cloud landscape|unpopular opinion|hot take|state of the industry)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.960
+            disqual_reason = "Thought leadership essay, tutorial or opinion piece"
+        elif re.search(r"\b(?:what is your favorite|what are your favorite|what are you using for|best tool for|recommend me a (?:tool|software|saas|app|crm|platform)|which (?:tool|software|saas|service) do you recommend)\b", full_text):
+            disqualified = True
+            disqual_prob = 0.955
+            disqual_reason = "Discussion asking for tool/software recommendations"
         elif re.search(r"\b(?:building in public|build in public|day \d+ of|month \d+ (?:day \d+ )?of|my journey|devlog|progress update|milestone reached)\b", full_text):
             disqualified = True
             disqual_prob = 0.962

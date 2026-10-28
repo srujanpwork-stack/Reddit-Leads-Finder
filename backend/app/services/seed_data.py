@@ -5,6 +5,7 @@ from app.models.user import User
 from app.models.ai import AIProviderConfig
 from app.models.notification import TelegramConfig
 from app.models.audit import SourceScanState
+from app.services.community_trial_service import CommunityTrialService
 from app.security import get_password_hash
 
 STARTER_CATEGORIES = [
@@ -279,6 +280,13 @@ async def seed_database(db: AsyncSession) -> None:
             posts_examined_count=0,
             health_status="healthy"
         )
-        db.add(scan_state)
+    # 4. Seed Starter Candidate Communities
+    try:
+        user_stmt = select(User).where(User.username == "demo_agency").limit(1)
+        demo_u = (await db.execute(user_stmt)).scalar_one_or_none()
+        u_id = demo_u.id if demo_u else None
+        await CommunityTrialService.generate_candidate_suggestions(db, u_id)
+    except Exception as c_err:
+        pass
 
     await db.commit()

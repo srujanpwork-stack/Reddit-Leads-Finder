@@ -62,6 +62,10 @@ export interface UserServiceProfile {
   min_budget: number | null;
   preferred_clients: string | null; // JSON Array
   excluded_work: string | null; // JSON Array
+  preferred_project_types: string | null; // JSON Array
+  excluded_project_types: string | null; // JSON Array
+  remote_preferences: string | null; // "remote_only", "us_only", "worldwide", "any"
+  preferred_engagement_types: string | null; // JSON Array
   experience_level: string | null;
   portfolio_urls: string | null; // JSON Array
   tone: string | null;
@@ -79,6 +83,7 @@ export interface UserKeywordRule {
   negative_keywords: string | null; // JSON Array
   target_subreddits: string | null; // JSON Array
   excluded_subreddits: string | null; // JSON Array
+  enabled_sources?: string | null; // JSON Array: ["reddit", "hacker_news", "job_feed"]
   language: string;
   max_post_age_hours: number;
   min_intent_score: number;
@@ -90,6 +95,8 @@ export interface UserKeywordRule {
 export interface DiscoveredPost {
   id: number;
   reddit_post_id: string;
+  source_type?: string;
+  external_id?: string;
   title: string;
   body: string | null;
   subreddit: string;
@@ -109,9 +116,18 @@ export interface Lead {
   id: number;
   user_id: number;
   post_id: number;
+  source_type?: string;
   service_id: number | null;
   status: string; // new, saved, contacted, responded, converted, dismissed
   priority: string; // high, medium, low
+  opportunity_class: "direct" | "emerging";
+  budget_status: "explicit" | "unstated" | "unpaid";
+  deadline_status: "explicit" | "unstated";
+  user_feedback: "relevant" | "not_relevant" | "pursued" | null;
+  feedback_reason: string | null;
+  feedback_notes: string | null;
+  outcome_status: "replied" | "discussion_started" | "proposal_requested" | "won" | "lost" | "closed_no_response" | null;
+  outcome_updated_at: string | null;
   total_score: number;
   buying_intent_score: number;
   service_match_score: number;
@@ -120,12 +136,47 @@ export interface Lead {
   payment_evidence_score: number;
   feasibility_score: number;
   score_explanation: string | null; // JSON Object
+  client_approach?: string | null; // JSON Object
+  extracted_problem?: string | null;
+  potential_solution?: string | null;
+  technologies_involved?: string | null; // JSON Array
+  approach_pitch_type?: string | null;
   notes: string | null;
   contacted_at: string | null;
   responded_at: string | null;
   converted_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface LeadFeedback {
+  id: number;
+  lead_id: number;
+  user_id: number;
+  feedback: "relevant" | "not_relevant" | "pursued";
+  outcome_status: string | null;
+  reason: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface PersonalizationInsights {
+  total_feedback_count: number;
+  relevant_count: number;
+  not_relevant_count: number;
+  pursued_count: number;
+  won_count: number;
+  relevance_rate: number;
+  service_relevance: Array<{ service_name: string; total: number; relevant: number; rate: number }>;
+  subreddit_relevance: Array<{ subreddit: string; total: number; relevant: number; rate: number }>;
+  top_disqualification_reasons: Array<{ reason: string; count: number }>;
+  recommendations: Array<{
+    id: string;
+    type: "negative_keyword" | "exclude_subreddit" | "service_priority";
+    title: string;
+    description: string;
+    action_data: any;
+  }>;
 }
 
 export interface GeneratedMessage {
@@ -219,6 +270,10 @@ export interface TelegramConfig {
   min_lead_score: number;
   high_priority_only: number;
   priority_filter?: string;
+  notify_direct_opportunities?: number;
+  notify_emerging_opportunities?: number;
+  min_direct_score?: number;
+  min_emerging_score?: number;
   include_ai_draft: number;
   send_daily_market_report: number;
   quiet_hours_start: string | null;
@@ -234,9 +289,23 @@ export interface SourceScanState {
   id: number;
   source_name: string;
   last_successful_scan_at: string | null;
+  last_successful_request_at?: string | null;
+  last_post_retrieved_at?: string | null;
   next_scheduled_scan_at: string | null;
   last_post_cursor: string | null;
   posts_examined_count: number;
+  total_requests_count?: number;
+  failed_requests_count?: number;
+  rate_limit_events_count?: number;
+  last_http_status?: number;
+  oldest_post_timestamp?: string | null;
+  newest_post_timestamp?: string | null;
+  active_source_adapter?: string;
+  fallback_triggered?: number;
+  fallback_source?: string | null;
+  fallback_latency_ms?: number;
+  stale_response_count?: number;
+  metrics?: string | null;
   last_error: string | null;
   consecutive_failures: number;
   rate_limit_remaining: number;
@@ -245,19 +314,40 @@ export interface SourceScanState {
   updated_at: string;
 }
 
+export interface SourceHealthLog {
+  id: number;
+  source_name: string;
+  adapter_used: string;
+  http_status: number;
+  response_time_ms: number;
+  posts_returned: number;
+  new_posts_discovered: number;
+  oldest_timestamp: string | null;
+  newest_timestamp: string | null;
+  cursor_in: string | null;
+  cursor_out: string | null;
+  is_stale: number;
+  error_message: string | null;
+  created_at: string;
+}
+
 export interface NotificationOutbox {
   id: number;
   user_id: number;
   lead_id: number | null;
   channel: string;
   message_type: string;
+  idempotency_key?: string | null;
   payload: string | null;
   status: string;
   retry_count: number;
   max_retries: number;
+  backoff_factor?: number;
   next_retry_at: string | null;
+  last_attempt_at?: string | null;
   sent_at: string | null;
   error_message: string | null;
+  status_history?: string | null;
   created_at: string;
 }
 
@@ -271,3 +361,143 @@ export interface ScheduledJobRun {
   items_processed: number;
   error_details: string | null;
 }
+
+export type PipelineStage =
+  | "retrieval"
+  | "normalization"
+  | "deduplication"
+  | "heuristic_filter"
+  | "jev_classification"
+  | "scoring"
+  | "qualification"
+  | "notification_eligibility"
+  | "notification_dispatch"
+  | "user_review";
+
+export type PipelineStatus =
+  | "passed"
+  | "rejected"
+  | "qualified"
+  | "queued"
+  | "delivered"
+  | "retried"
+  | "failed"
+  | "error";
+
+export type PipelineReasonCode =
+  | "duplicate"
+  | "self_promotion"
+  | "job_seeker"
+  | "full_time_employment"
+  | "unpaid_or_free_work"
+  | "homework_or_academic"
+  | "non_technical"
+  | "discussion_without_clear_opportunity"
+  | "negative_keyword_matched"
+  | "missing_required_keyword"
+  | "low_buying_intent"
+  | "no_service_match"
+  | "below_scoring_threshold"
+  | "below_notification_threshold"
+  | "flair_disqualified"
+  | "classification_error"
+  | "classified_ineligible"
+  | "rate_limited"
+  | "quiet_hours_deferred"
+  | "notification_failed"
+  | "source_parse_error"
+  | "user_exclusion_matched";
+
+export interface PipelineStageLog {
+  id: number;
+  post_id: number | null;
+  user_id: number | null;
+  lead_id: number | null;
+  stage: PipelineStage | string;
+  status: PipelineStatus | string;
+  reason_code: PipelineReasonCode | string | null;
+  reason_details: string | null;
+  metrics: string | null; // JSON Object
+  created_at: string;
+}
+
+export interface PostEvalLabel {
+  id: number;
+  post_id: number;
+  user_id: number | null;
+  label: "relevant_direct" | "relevant_emerging" | "irrelevant" | "uncertain";
+  notes: string | null;
+  reviewer: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DemandSignal {
+  id: number;
+  post_id: number | null;
+  lead_id: number | null;
+  community_source: string;
+  opportunity_class: string;
+  business_problem: string;
+  solution_category: string;
+  technologies_involved: string; // JSON Array
+  customer_context: string | null;
+  buying_intent_evidence: string | null;
+  recurrence_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CandidateCommunity {
+  id: number;
+  subreddit: string;
+  discovery_rationale: string;
+  matched_solution_categories: string; // JSON Array
+  status: "suggested" | "trialing" | "trialed" | "promoted" | "rejected" | string;
+  trial_posts_examined: number;
+  trial_qualified_leads: number;
+  direct_yield_count: number;
+  emerging_yield_count: number;
+  yield_per_100: number;
+  reliability_score: number;
+  freshness_score: number;
+  median_post_age_hours: number;
+  exploration_cost_units: number;
+  last_trialed_at: string | null;
+  promoted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommunityTrialRun {
+  id: number;
+  candidate_id: number | null;
+  subreddit: string;
+  sample_size: number;
+  posts_retrieved: number;
+  passed_prefilter: number;
+  qualified_leads: number;
+  class_a_direct_count: number;
+  class_b_emerging_count: number;
+  yield_per_100: number;
+  median_age_hours: number;
+  status: string;
+  error_message: string | null;
+  trial_summary: string | null; // JSON Object
+  created_at: string;
+}
+
+export interface CommunityDiscoverySummary {
+  total_candidates: number;
+  suggested_count: number;
+  trialed_count: number;
+  promoted_count: number;
+  rejected_count: number;
+  avg_yield_per_100: number;
+  exploration_budget_used: number;
+  exploration_budget_limit: number;
+  top_demanded_categories: Array<{ category: string; signal_count: number; recurrences: number }>;
+  top_recurring_technologies: Array<{ technology: string; count: number }>;
+}
+
+

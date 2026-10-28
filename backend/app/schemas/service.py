@@ -27,6 +27,10 @@ class UserServiceProfileCreate(BaseModel):
     min_budget: Optional[float] = None
     preferred_clients: List[str] = Field(default_factory=list)
     excluded_work: List[str] = Field(default_factory=list)
+    preferred_project_types: List[str] = Field(default_factory=list)
+    excluded_project_types: List[str] = Field(default_factory=list)
+    remote_preferences: Optional[str] = "remote_only"
+    preferred_engagement_types: List[str] = Field(default_factory=lambda: ["fixed_price", "hourly_contract"])
     experience_level: Optional[str] = "Senior / Specialist"
     portfolio_urls: List[str] = Field(default_factory=list)
     tone: Optional[str] = "Professional & Practical"
@@ -46,6 +50,10 @@ class UserServiceProfileUpdate(BaseModel):
     min_budget: Optional[float] = None
     preferred_clients: Optional[List[str]] = None
     excluded_work: Optional[List[str]] = None
+    preferred_project_types: Optional[List[str]] = None
+    excluded_project_types: Optional[List[str]] = None
+    remote_preferences: Optional[str] = None
+    preferred_engagement_types: Optional[List[str]] = None
     experience_level: Optional[str] = None
     portfolio_urls: Optional[List[str]] = None
     tone: Optional[str] = None
@@ -67,6 +75,10 @@ class UserServiceProfileOut(BaseModel):
     min_budget: Optional[float]
     preferred_clients: List[str]
     excluded_work: List[str]
+    preferred_project_types: List[str] = Field(default_factory=list)
+    excluded_project_types: List[str] = Field(default_factory=list)
+    remote_preferences: str = "remote_only"
+    preferred_engagement_types: List[str] = Field(default_factory=lambda: ["fixed_price", "hourly_contract"])
     experience_level: str
     portfolio_urls: List[str]
     tone: str
@@ -85,6 +97,7 @@ class UserKeywordRuleUpdate(BaseModel):
     negative_keywords: Optional[List[str]] = None
     target_subreddits: Optional[List[str]] = None
     excluded_subreddits: Optional[List[str]] = None
+    enabled_sources: Optional[List[str]] = None
     language: Optional[str] = None
     max_post_age_hours: Optional[int] = None
     min_intent_score: Optional[int] = None
@@ -99,6 +112,7 @@ class UserKeywordRuleOut(BaseModel):
     negative_keywords: List[str]
     target_subreddits: List[str]
     excluded_subreddits: List[str]
+    enabled_sources: List[str] = Field(default_factory=lambda: ["reddit", "hacker_news", "job_feed"])
     language: str
     max_post_age_hours: int
     min_intent_score: int

@@ -42,6 +42,10 @@ class UserServiceProfile(Base):
     min_budget = Column(Float, nullable=True)
     preferred_clients = Column(JSON, default=list)
     excluded_work = Column(JSON, default=list)  # Excluded work/technologies
+    preferred_project_types = Column(JSON, default=list)  # e.g. ["mvp", "automation_script", "api_integration"]
+    excluded_project_types = Column(JSON, default=list)   # e.g. ["wordpress", "crypto", "seo_marketing"]
+    remote_preferences = Column(String(64), default="remote_only")  # "remote_only", "us_only", "worldwide", "any"
+    preferred_engagement_types = Column(JSON, default=lambda: ["fixed_price", "hourly_contract"])  # "fixed_price", "hourly_contract", "retainer"
     experience_level = Column(String(64), default="Senior / Specialist")
     portfolio_urls = Column(JSON, default=list)
     
@@ -73,6 +77,7 @@ class UserKeywordRule(Base):
         "startups", "automation", "webdev", "Python", "business"
     ])
     excluded_subreddits = Column(JSON, default=list)
+    enabled_sources = Column(JSON, default=lambda: ["reddit", "hacker_news", "job_feed"], nullable=False)
     language = Column(String(16), default="en")
     max_post_age_hours = Column(Integer, default=48)
     min_intent_score = Column(Integer, default=50)

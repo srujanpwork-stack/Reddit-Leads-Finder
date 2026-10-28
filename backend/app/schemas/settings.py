@@ -75,6 +75,10 @@ class TelegramSettingsUpdate(BaseModel):
     min_lead_score: Optional[int] = None
     high_priority_only: Optional[bool] = None
     priority_filter: Optional[str] = None
+    notify_direct_opportunities: Optional[bool] = None
+    notify_emerging_opportunities: Optional[bool] = None
+    min_direct_score: Optional[int] = None
+    min_emerging_score: Optional[int] = None
     include_ai_draft: Optional[bool] = None
     send_daily_market_report: Optional[bool] = None
     quiet_hours_start: Optional[str] = None
@@ -90,6 +94,10 @@ class TelegramSettingsOut(BaseModel):
     min_lead_score: int
     high_priority_only: bool
     priority_filter: Optional[str] = "medium_high"
+    notify_direct_opportunities: bool = True
+    notify_emerging_opportunities: bool = True
+    min_direct_score: int = 50
+    min_emerging_score: int = 55
     include_ai_draft: bool
     send_daily_market_report: bool
     quiet_hours_start: Optional[str]

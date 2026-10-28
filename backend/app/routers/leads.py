@@ -6,7 +6,7 @@ from sqlalchemy import select, and_, or_, desc
 from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.models.user import User
-from app.models.lead import Lead, GeneratedMessage, LeadStatusHistory
+from app.models.lead import Lead, GeneratedMessage, LeadStatusHistory, LeadFeedback
 from app.models.post import DiscoveredPost
 from app.models.service import UserServiceProfile
 from app.models.ai import AIProviderConfig, AIUsageRecord
@@ -16,7 +16,10 @@ from app.schemas.lead import (
     LeadNoteUpdate,
     GeneratedMessageOut,
     GeneratedMessageUpdate,
-    LeadRegenerateRequest
+    LeadRegenerateRequest,
+    LeadFeedbackCreate,
+    LeadOutcomeUpdate,
+    LeadFeedbackOut
 )
 from app.routers.auth import get_current_user
 from app.services.ai.generator import ProposalGenerator
@@ -31,6 +34,11 @@ router = APIRouter(prefix="/leads", tags=["Leads & Outreach Proposals"])
 async def list_leads(
     status: Optional[str] = Query(None, description="Filter by status: new, saved, contacted, responded, converted, dismissed"),
     priority: Optional[str] = Query(None, description="Filter by priority: high, medium, low"),
+    opportunity_class: Optional[str] = Query(None, description="Filter by opportunity class: direct, emerging"),
+    pitch_type: Optional[str] = Query(None, description="Filter by strategic approach pitch type: fixed_price_mvp, hourly_troubleshooting, exploratory_discovery_audit, monthly_retainer"),
+    source_type: Optional[str] = Query(None, description="Filter by source type: reddit, hacker_news, job_feed"),
+    user_feedback: Optional[str] = Query(None, description="Filter by user feedback: relevant, not_relevant, pursued, unreviewed"),
+    outcome_status: Optional[str] = Query(None, description="Filter by outcome status: replied, discussion_started, proposal_requested, won, lost, closed_no_response"),
     service_id: Optional[int] = Query(None, description="Filter by matched service ID"),
     subreddit: Optional[str] = Query(None, description="Filter by subreddit name"),
     min_score: Optional[int] = Query(None, description="Minimum total score"),
@@ -50,20 +58,36 @@ async def list_leads(
         .where(Lead.user_id == current_user.id)
     )
 
-    if status:
+    if isinstance(status, str) and status:
         stmt = stmt.where(Lead.status == status)
-    if priority:
+    if isinstance(priority, str) and priority:
         stmt = stmt.where(Lead.priority == priority)
-    if service_id:
+    if isinstance(opportunity_class, str) and opportunity_class and opportunity_class != "all":
+        stmt = stmt.where(Lead.opportunity_class == opportunity_class)
+    if isinstance(pitch_type, str) and pitch_type and pitch_type != "all":
+        stmt = stmt.where(Lead.approach_pitch_type == pitch_type)
+    if isinstance(source_type, str) and source_type and source_type != "all":
+        stmt = stmt.where(Lead.source_type == source_type)
+    if isinstance(user_feedback, str) and user_feedback:
+        if user_feedback == "unreviewed":
+            stmt = stmt.where(Lead.user_feedback.is_(None))
+        else:
+            stmt = stmt.where(Lead.user_feedback == user_feedback)
+    if isinstance(outcome_status, str) and outcome_status:
+        stmt = stmt.where(Lead.outcome_status == outcome_status)
+    if isinstance(service_id, int):
         stmt = stmt.where(Lead.service_id == service_id)
-    if min_score is not None:
+    if isinstance(min_score, int):
         stmt = stmt.where(Lead.total_score >= min_score)
 
-    if subreddit or search:
+    has_subreddit = isinstance(subreddit, str) and bool(subreddit)
+    has_search = isinstance(search, str) and bool(search.strip())
+
+    if has_subreddit or has_search:
         stmt = stmt.join(DiscoveredPost, Lead.post_id == DiscoveredPost.id)
-        if subreddit:
+        if has_subreddit:
             stmt = stmt.where(DiscoveredPost.subreddit == subreddit)
-        if search:
+        if has_search:
             search_term = f"%{search.strip()}%"
             stmt = stmt.where(
                 or_(
@@ -72,7 +96,9 @@ async def list_leads(
                 )
             )
 
-    stmt = stmt.order_by(desc(Lead.total_score), desc(Lead.created_at)).offset(offset).limit(limit)
+    safe_offset = offset if isinstance(offset, int) else 0
+    safe_limit = limit if isinstance(limit, int) else 50
+    stmt = stmt.order_by(desc(Lead.total_score), desc(Lead.created_at)).offset(safe_offset).limit(safe_limit)
     leads = (await db.execute(stmt)).scalars().all()
     return leads
 
@@ -289,3 +315,117 @@ async def regenerate_proposal(
     await db.commit()
     await db.refresh(new_msg)
     return new_msg
+
+
+@router.post("/{lead_id}/feedback", response_model=LeadOut)
+async def record_lead_feedback(
+    lead_id: int,
+    req: LeadFeedbackCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Records explicit user relevance feedback (Relevant, Not Relevant, Pursued)
+    with optional structured reason and audit trail.
+    """
+    valid_feedback = {"relevant", "not_relevant", "pursued"}
+    if req.feedback not in valid_feedback:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid feedback '{req.feedback}'. Must be one of: {', '.join(valid_feedback)}"
+        )
+
+    stmt = (
+        select(Lead)
+        .options(
+            selectinload(Lead.post),
+            selectinload(Lead.generated_messages)
+        )
+        .where(and_(Lead.id == lead_id, Lead.user_id == current_user.id))
+    )
+    lead = (await db.execute(stmt)).scalar_one_or_none()
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    lead.user_feedback = req.feedback
+    lead.feedback_reason = req.reason
+    lead.feedback_notes = req.notes
+
+    # Keep user feedback separate from model predictions in audit trail
+    feedback_audit = LeadFeedback(
+        lead_id=lead.id,
+        user_id=current_user.id,
+        feedback=req.feedback,
+        reason=req.reason,
+        notes=req.notes
+    )
+    db.add(feedback_audit)
+    db.add(lead)
+    await db.commit()
+    await db.refresh(lead)
+    return lead
+
+
+@router.post("/{lead_id}/outcome", response_model=LeadOut)
+async def update_lead_outcome(
+    lead_id: int,
+    req: LeadOutcomeUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Updates granular outreach outcome (Replied, Discussion started, Proposal requested, Won, Lost, Closed/no response).
+    """
+    valid_outcomes = {
+        "replied",
+        "discussion_started",
+        "proposal_requested",
+        "won",
+        "lost",
+        "closed_no_response",
+        "closed"
+    }
+    if req.outcome_status not in valid_outcomes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid outcome '{req.outcome_status}'. Must be one of: {', '.join(valid_outcomes)}"
+        )
+
+    stmt = (
+        select(Lead)
+        .options(
+            selectinload(Lead.post),
+            selectinload(Lead.generated_messages)
+        )
+        .where(and_(Lead.id == lead_id, Lead.user_id == current_user.id))
+    )
+    lead = (await db.execute(stmt)).scalar_one_or_none()
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    now = datetime.now(timezone.utc)
+    lead.outcome_status = req.outcome_status
+    lead.outcome_updated_at = now
+    if req.outcome_status == "won":
+        lead.status = "converted"
+        lead.converted_at = now
+
+    if req.notes:
+        existing_notes = lead.notes or ""
+        lead.notes = f"{existing_notes}\n[Outcome {req.outcome_status}]: {req.notes}".strip()
+
+    # Create audit record
+    feedback_audit = LeadFeedback(
+        lead_id=lead.id,
+        user_id=current_user.id,
+        feedback=lead.user_feedback or "pursued",
+        outcome_status=req.outcome_status,
+        reason=lead.feedback_reason,
+        notes=req.notes
+    )
+    db.add(feedback_audit)
+    db.add(lead)
+    await db.commit()
+    await db.refresh(lead)
+    return lead
+

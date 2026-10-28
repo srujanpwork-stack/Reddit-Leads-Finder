@@ -41,6 +41,10 @@ export default function ServicesPage() {
     min_budget: 250,
     preferred_clients_raw: "",
     excluded_work_raw: "",
+    preferred_project_types_raw: "mvp, automation_script, api_integration",
+    excluded_project_types_raw: "wordpress, crypto",
+    remote_preferences: "any",
+    preferred_engagement_types: ["fixed_price", "hourly_contract"] as string[],
     tone: "Professional & Practical",
     prohibited_claims_raw: "",
     is_active: true
@@ -83,6 +87,10 @@ export default function ServicesPage() {
       min_budget: 250,
       preferred_clients_raw: "Startups, Small business owners",
       excluded_work_raw: "WordPress plugins",
+      preferred_project_types_raw: "mvp, automation_script, api_integration",
+      excluded_project_types_raw: "wordpress, crypto",
+      remote_preferences: "any",
+      preferred_engagement_types: ["fixed_price", "hourly_contract"],
       tone: "Professional & Practical",
       prohibited_claims_raw: "Never claim to have reviewed code not shared in the post.",
       is_active: true
@@ -103,6 +111,10 @@ export default function ServicesPage() {
       min_budget: p.min_budget || 200,
       preferred_clients_raw: (p.preferred_clients || []).join(", "),
       excluded_work_raw: (p.excluded_work || []).join(", "),
+      preferred_project_types_raw: (p.preferred_project_types || []).join(", "),
+      excluded_project_types_raw: (p.excluded_project_types || []).join(", "),
+      remote_preferences: p.remote_preferences || "any",
+      preferred_engagement_types: p.preferred_engagement_types || ["fixed_price", "hourly_contract"],
       tone: p.tone || "Professional & Practical",
       prohibited_claims_raw: (p.prohibited_claims || []).join("\n"),
       is_active: p.is_active
@@ -123,6 +135,10 @@ export default function ServicesPage() {
       min_budget: Number(formData.min_budget) || undefined,
       preferred_clients: formData.preferred_clients_raw.split(",").map((s) => s.trim()).filter(Boolean),
       excluded_work: formData.excluded_work_raw.split(",").map((s) => s.trim()).filter(Boolean),
+      preferred_project_types: formData.preferred_project_types_raw.split(",").map((s) => s.trim()).filter(Boolean),
+      excluded_project_types: formData.excluded_project_types_raw.split(",").map((s) => s.trim()).filter(Boolean),
+      remote_preferences: formData.remote_preferences,
+      preferred_engagement_types: formData.preferred_engagement_types,
       tone: formData.tone.trim(),
       prohibited_claims: formData.prohibited_claims_raw.split("\n").map((s) => s.trim()).filter(Boolean),
       is_active: formData.is_active
@@ -272,6 +288,23 @@ export default function ServicesPage() {
                 <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
                   {profile.description}
                 </p>
+
+                {/* Opportunity Profile Preferences (Phase 3) */}
+                <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-400">
+                  <span className="px-2 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-800">
+                    🌍 {profile.remote_preferences === "remote_only" ? "Remote Only" : profile.remote_preferences === "us_only" ? "US Only" : "Any Location"}
+                  </span>
+                  {profile.preferred_engagement_types && profile.preferred_engagement_types.length > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-800">
+                      💼 {profile.preferred_engagement_types.map(e => e.replace(/_/g, " ")).join(", ")}
+                    </span>
+                  )}
+                  {profile.preferred_project_types && profile.preferred_project_types.length > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      🎯 {profile.preferred_project_types.slice(0, 2).join(", ")}
+                    </span>
+                  )}
+                </div>
 
                 {/* Keywords pill list */}
                 {profile.keywords && profile.keywords.length > 0 && (
@@ -515,6 +548,76 @@ export default function ServicesPage() {
                     onChange={(e) => setFormData({ ...formData, tone: e.target.value })}
                     className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Preferred Project Types (comma separated)</label>
+                  <input
+                    type="text"
+                    value={formData.preferred_project_types_raw}
+                    onChange={(e) => setFormData({ ...formData, preferred_project_types_raw: e.target.value })}
+                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+                    placeholder="e.g. mvp, automation_script, api_integration, fullstack_app"
+                  />
+                  <span className="text-[10px] text-slate-500">mvp, automation_script, api_integration, bug_fix, fullstack_app</span>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Excluded Project Types (comma separated)</label>
+                  <input
+                    type="text"
+                    value={formData.excluded_project_types_raw}
+                    onChange={(e) => setFormData({ ...formData, excluded_project_types_raw: e.target.value })}
+                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+                    placeholder="e.g. wordpress, crypto, seo_marketing"
+                  />
+                  <span className="text-[10px] text-slate-500">wordpress, crypto, mobile_native, seo_marketing</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Remote Work Preference</label>
+                  <select
+                    value={formData.remote_preferences}
+                    onChange={(e) => setFormData({ ...formData, remote_preferences: e.target.value })}
+                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+                  >
+                    <option value="any">Any / No Location Preference</option>
+                    <option value="remote_only">Remote Only (Strict)</option>
+                    <option value="us_only">US / North America Preferred</option>
+                    <option value="worldwide">Worldwide Distributed</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Preferred Engagement Types</label>
+                  <div className="flex items-center gap-3 pt-2 text-xs text-slate-300">
+                    {[
+                      { id: "fixed_price", label: "Fixed Price" },
+                      { id: "hourly_contract", label: "Hourly" },
+                      { id: "monthly_retainer", label: "Monthly Retainer" }
+                    ].map((eng) => (
+                      <label key={eng.id} className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={formData.preferred_engagement_types.includes(eng.id)}
+                          onChange={(e) => {
+                            const cur = [...formData.preferred_engagement_types];
+                            if (e.target.checked) {
+                              if (!cur.includes(eng.id)) cur.push(eng.id);
+                            } else {
+                              const idx = cur.indexOf(eng.id);
+                              if (idx > -1) cur.splice(idx, 1);
+                            }
+                            setFormData({ ...formData, preferred_engagement_types: cur });
+                          }}
+                          className="rounded bg-slate-950 border-slate-800 accent-brand-500"
+                        />
+                        <span>{eng.label}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
               </div>
 

@@ -145,6 +145,37 @@ def test_keyword_matching_and_exclusions():
     assert eligible is False
     assert "casual or social" in reason.lower()
 
+    # 12. Founder building own project / asking for validation (e.g. Lead #99)
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="I’m building an AI security scanner for small businesses and freelancers because manual pentests are $10k+. Would you use this?",
+        body="Hey everyone, I'm working on a lightweight monitoring tool. Would love your feedback.",
+        keyword_rule=rule,
+        subreddit="SaaS"
+    )
+    assert eligible is False
+    assert "building" in reason.lower() or "feedback" in reason.lower()
+
+    # 13. Thought leadership essay / opinion piece (e.g. Lead #100)
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="The Illusion of Complexity: Why We Normalized Paying Extortionate Rents to Bloated SaaS Cartels",
+        body="Starting from the foundations, we must confront an uncomfortable truth about the modern cloud landscape...",
+        keyword_rule=rule,
+        subreddit="SaaS"
+    )
+    assert eligible is False
+    assert "essay" in reason.lower() or "opinion" in reason.lower() or "discussion" in reason.lower()
+
+    # 14. Post flair disqualification
+    eligible, reason = LeadScoringEngine.evaluate_pre_filter(
+        title="Check out my new python script",
+        body="Here is the link to test it.",
+        keyword_rule=rule,
+        subreddit="Python",
+        flair="Showcase"
+    )
+    assert eligible is False
+    assert "disqualified post flair" in reason.lower()
+
 
 def test_lead_scoring_and_priority_bands():
     """Test 3 & 4: Multi-factor explainable scoring and priority bands."""
@@ -307,3 +338,120 @@ def test_proposal_personalization_and_unsupported_claim_prevention():
     assert "reviewed your private code" not in dm.lower()
     assert len(draft["suggested_deliverables"]) > 0
     assert len(draft["clarification_questions"]) > 0
+
+
+def test_direct_vs_emerging_opportunity_classification():
+    """Test 12: Separation of Direct Opportunities (Class A) from Emerging Opportunities (Class B)."""
+    service = UserServiceProfile(
+        user_id=1,
+        service_name="Workflow Automation & Python Scripting",
+        category="Python Scripting & Task Automation",
+        description="I build custom automation scripts and API syncs.",
+        keywords=["automation", "script", "sync", "api", "python"],
+        technologies=["Python", "FastAPI"],
+        is_active=True
+    )
+
+    # Class A: Explicit hiring intent with budget
+    direct_post_title = "[Hiring] Need Python engineer to build Airtable to Stripe billing sync"
+    direct_post_body = "Looking to hire someone immediately. Our budget is $1,200 fixed price. Send portfolio and quote via DM."
+    direct_score = LeadScoringEngine.score_post(
+        title=direct_post_title,
+        body=direct_post_body,
+        post_created_at=datetime.now(timezone.utc),
+        subreddit="forhire",
+        service=service
+    )
+
+    assert direct_score["opportunity_class"] == "direct"
+    assert direct_score["budget_status"] == "explicit"
+    assert direct_score["total_score"] >= 70
+    assert direct_score["priority"] in ["high", "medium"]
+    assert "positive" in direct_score["score_explanation"]["evidence_dimensions"]
+    assert len(direct_score["score_explanation"]["evidence_dimensions"]["positive"]) > 0
+
+    # Class B: Emerging opportunity from workflow bottleneck inquiry
+    emerging_post_title = "Drowning in manual work copying CRM leads to Google Sheets every morning"
+    emerging_post_body = "We waste 3 hours every day on this manual bottleneck. Can anyone recommend a tool or build a custom script/automation to sync this workflow?"
+    emerging_score = LeadScoringEngine.score_post(
+        title=emerging_post_title,
+        body=emerging_post_body,
+        post_created_at=datetime.now(timezone.utc),
+        subreddit="saas",
+        service=service
+    )
+
+    assert emerging_score["opportunity_class"] == "emerging"
+    assert emerging_score["budget_status"] == "unstated"
+    assert emerging_score["score_explanation"].get("opportunity_rationale") is not None
+    assert "unknown" in emerging_score["score_explanation"]["evidence_dimensions"]
+    # Intent threshold >= 6 allows Emerging class to qualify
+    assert emerging_score["buying_intent_score"] >= 6
+    assert emerging_score["total_score"] >= 50
+
+
+def test_unstated_budget_and_neutral_scoring():
+    """Test 13: Missing budget is treated as unknown/neutral (4 pts) rather than negative evidence."""
+    service = UserServiceProfile(
+        user_id=1,
+        service_name="Web Scraping",
+        keywords=["scraper", "scraping"],
+        technologies=["Python"],
+        is_active=True
+    )
+
+    # Post with unstated budget
+    unstated_score = LeadScoringEngine.score_post(
+        title="[Hiring] Need a Python web scraper for public directories",
+        body="Looking for a freelancer to write a script that exports clean CSV data. DM me your rates.",
+        post_created_at=datetime.now(timezone.utc),
+        subreddit="forhire",
+        service=service
+    )
+
+    assert unstated_score["budget_status"] == "unstated"
+    # Neutral baseline 4/10 awarded, not penalized to 0 or 2
+    assert unstated_score["payment_evidence_score"] == 4
+    # Reflected in unknown evidence dimensions
+    unknowns = unstated_score["score_explanation"]["evidence_dimensions"]["unknown"]
+    assert any("budget" in u.lower() for u in unknowns)
+
+    # Post with explicit unpaid request -> negative evidence
+    unpaid_score = LeadScoringEngine.score_post(
+        title="Looking for a Python developer for equity only",
+        body="Unpaid partnership for college students looking for experience. No cash budget.",
+        post_created_at=datetime.now(timezone.utc),
+        subreddit="forhire",
+        service=service
+    )
+
+    assert unpaid_score["budget_status"] == "unpaid"
+    assert unpaid_score["payment_evidence_score"] == 0
+    negatives = unpaid_score["score_explanation"]["evidence_dimensions"]["negative"]
+    assert any("unpaid" in n.lower() or "equity" in n.lower() for n in negatives)
+
+
+def test_discussion_subreddit_gating_allows_emerging_signal():
+    """Test 14: Discussion subreddits admit emerging business problem signals while gating generic chat."""
+    rule = UserKeywordRule(user_id=1, required_keywords=[], negative_keywords=[])
+
+    # 1. Generic discussion in r/saas -> gated out
+    eligible, reason, code = LeadScoringEngine.evaluate_pre_filter_with_code(
+        title="What is your favorite stack in 2026?",
+        body="I prefer Next.js and Supabase for all my SaaS projects.",
+        subreddit="saas",
+        keyword_rule=rule
+    )
+    assert eligible is False
+    assert code == "discussion_without_clear_opportunity"
+
+    # 2. Emerging workflow bottleneck in r/saas -> admitted as hypothesis
+    eligible, reason, code = LeadScoringEngine.evaluate_pre_filter_with_code(
+        title="How are you handling repetitive invoice reconciliation between Stripe and QuickBooks?",
+        body="We have a massive bottleneck. Every month our accountant manually matches transactions. Is there an integration or custom script we could pay someone to build?",
+        subreddit="saas",
+        keyword_rule=rule
+    )
+    assert eligible is True
+    assert code is None
+
