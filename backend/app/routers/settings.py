@@ -359,6 +359,14 @@ async def update_telegram_settings(
     db.add(tg)
     await db.commit()
     await db.refresh(tg)
+
+    raw_token = decrypt_secret(tg.bot_token_encrypted) if tg.bot_token_encrypted else settings.TELEGRAM_BOT_TOKEN
+    if raw_token and tg.is_enabled:
+        try:
+            await TelegramService.register_bot_commands(raw_token)
+        except Exception:
+            pass
+
     return await get_telegram_settings(current_user, db)
 
 

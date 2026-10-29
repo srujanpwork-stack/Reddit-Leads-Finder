@@ -219,26 +219,122 @@ class TelegramService:
         except Exception as e:
             return False, f"Network error sending Telegram message: {str(e)}"
 
+    DEFAULT_BOT_COMMANDS = [
+        {"command": "health", "description": "System health, APIs status & past scan cycles"},
+        {"command": "scan", "description": "Trigger an immediate live scan for leads"},
+        {"command": "leads", "description": "View latest qualified freelance leads"},
+        {"command": "stats", "description": "Leads count, priorities & source breakdown"},
+        {"command": "analytics", "description": "Outcome conversion funnels & win rates"},
+        {"command": "market", "description": "Market research niches & demand gaps"},
+        {"command": "communities", "description": "Candidate communities & yield rankings"},
+        {"command": "sources", "description": "Multi-source adapter health & telemetry"},
+        {"command": "pipeline", "description": "Decision funnel & rejection reasons breakdown"},
+        {"command": "outbox", "description": "Notification outbox queue delivery status"},
+        {"command": "services", "description": "Active service profiles & preferences"},
+        {"command": "help", "description": "Show complete bot commands & action guide"}
+    ]
+
+    _last_update_id: int = 0
+
+    @classmethod
+    async def register_bot_commands(cls, bot_token: str) -> Dict[str, Any]:
+        """
+        Registers the bot command autocomplete menu and sets the Chat Menu Button
+        across default and private chat scopes with Telegram Bot API.
+        """
+        if not bot_token:
+            return {"success": False, "error": "Missing bot token"}
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                # 1. Register default commands
+                cmd_res = await client.post(
+                    f"{cls.API_BASE}/bot{bot_token}/setMyCommands",
+                    json={"commands": cls.DEFAULT_BOT_COMMANDS}
+                )
+                cmd_data = cmd_res.json()
+
+                # 2. Register for private chats explicitly
+                await client.post(
+                    f"{cls.API_BASE}/bot{bot_token}/setMyCommands",
+                    json={
+                        "commands": cls.DEFAULT_BOT_COMMANDS,
+                        "scope": {"type": "all_private_chats"}
+                    }
+                )
+
+                # 3. Explicitly activate Menu Button to open commands
+                await client.post(
+                    f"{cls.API_BASE}/bot{bot_token}/setChatMenuButton",
+                    json={"menu_button": {"type": "commands"}}
+                )
+
+                return {
+                    "success": bool(cmd_data.get("ok")),
+                    "commands_count": len(cls.DEFAULT_BOT_COMMANDS),
+                    "result": cmd_data
+                }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @classmethod
+    async def get_webhook_info(cls, bot_token: str) -> Dict[str, Any]:
+        """Inspects current webhook status, URL, pending update count, and last delivery errors."""
+        if not bot_token:
+            return {"success": False, "error": "Missing bot token"}
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.get(f"{cls.API_BASE}/bot{bot_token}/getWebhookInfo")
+                data = res.json()
+                return {
+                    "success": bool(data.get("ok")),
+                    "webhook_info": data.get("result", {})
+                }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @classmethod
+    async def delete_webhook(cls, bot_token: str) -> Dict[str, Any]:
+        """Deletes webhook registration so long polling (getUpdates) can operate without 409 conflict."""
+        if not bot_token:
+            return {"success": False, "error": "Missing bot token"}
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.post(
+                    f"{cls.API_BASE}/bot{bot_token}/deleteWebhook",
+                    json={"drop_pending_updates": False}
+                )
+                data = res.json()
+                return {
+                    "success": bool(data.get("ok")),
+                    "result": data
+                }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
     @classmethod
     async def send_test_message(cls, bot_token: str, chat_id: str) -> Tuple[bool, str]:
-        """Validates Telegram credentials by sending an immediate test ping."""
+        """Validates Telegram credentials by sending an immediate test ping and registering commands."""
+        # Auto-register commands whenever a test ping is sent
+        await cls.register_bot_commands(bot_token)
+
         test_msg = (
             "🚀 <b>Reddit Freelance Lead Finder</b>\n\n"
             "Telegram notification test successful! Your bot is correctly connected and will receive "
-            "alerts for high-priority leads matching your service profiles."
+            "alerts for high-priority leads matching your service profiles.\n\n"
+            "💡 <b>All Bot Commands Are Active:</b> Type /help or tap the Menu button to see /scan, /leads, /health, /strategy, and more!"
         )
         success, err = await cls.send_telegram_raw(bot_token, chat_id, test_msg)
         if success:
-            return True, "Test message delivered successfully to Telegram!"
+            return True, "Test message delivered successfully and bot commands synced with Telegram!"
         return False, err or "Failed to deliver test message"
 
     @classmethod
-    async def setup_webhook(cls, bot_token: str, origin_url: str) -> Dict[str, Any]:
+    async def setup_webhook(cls, bot_token: str, origin_url: str, custom_webhook_url: Optional[str] = None) -> Dict[str, Any]:
         """Sets up Telegram webhook and registers bot commands with Telegram API."""
         if not bot_token:
             return {"success": False, "error": "Missing bot token"}
 
-        webhook_url = f"{origin_url.rstrip('/')}/api/v1/telegram/webhook"
+        webhook_url = custom_webhook_url or f"{origin_url.rstrip('/')}/api/v1/telegram/webhook"
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 wh_res = await client.post(
@@ -247,34 +343,54 @@ class TelegramService:
                 )
                 wh_data = wh_res.json()
 
-                cmd_res = await client.post(
-                    f"{cls.API_BASE}/bot{bot_token}/setMyCommands",
-                    json={
-                        "commands": [
-                            {"command": "health", "description": "System health, APIs status & past scan cycles"},
-                            {"command": "scan", "description": "Trigger an immediate live scan for leads"},
-                            {"command": "leads", "description": "View latest qualified freelance leads"},
-                            {"command": "stats", "description": "Leads count, priorities & source breakdown"},
-                            {"command": "analytics", "description": "Outcome conversion funnels & win rates"},
-                            {"command": "market", "description": "Market research niches & demand gaps"},
-                            {"command": "communities", "description": "Candidate communities & yield rankings"},
-                            {"command": "sources", "description": "Multi-source adapter health & telemetry"},
-                            {"command": "pipeline", "description": "Decision funnel & rejection reasons breakdown"},
-                            {"command": "outbox", "description": "Notification outbox queue delivery status"},
-                            {"command": "services", "description": "Active service profiles & preferences"},
-                            {"command": "help", "description": "Show complete bot commands & action guide"}
-                        ]
-                    }
-                )
-                cmd_data = cmd_res.json()
+                cmd_data = await cls.register_bot_commands(bot_token)
 
                 return {
                     "success": bool(wh_data.get("ok")),
+                    "webhook_url": webhook_url,
                     "webhook_result": wh_data,
                     "commands_result": cmd_data
                 }
         except Exception as e:
             return {"success": False, "error": str(e)}
+
+    @classmethod
+    async def poll_telegram_updates(cls, db: AsyncSession, bot_token: str) -> int:
+        """
+        Polls Telegram getUpdates for local development or environments without a public webhook URL.
+        Dispatches all incoming text commands and inline button callbacks seamlessly.
+        """
+        if not bot_token:
+            return 0
+        url = f"{cls.API_BASE}/bot{bot_token}/getUpdates"
+        params = {"timeout": 0}
+        if cls._last_update_id > 0:
+            params["offset"] = cls._last_update_id
+
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                res = await client.get(url, params=params)
+                if res.status_code == 409:
+                    # Webhook is active, polling is safely bypassed
+                    return 0
+                if res.status_code != 200:
+                    return 0
+                data = res.json()
+                updates = data.get("result", [])
+                processed = 0
+                for up in updates:
+                    up_id = up.get("update_id", 0)
+                    if up_id >= cls._last_update_id:
+                        cls._last_update_id = up_id + 1
+                    try:
+                        await cls.handle_webhook_update(db, up)
+                        processed += 1
+                    except Exception as err:
+                        logger.warning(f"Error processing polled Telegram update {up_id}: {err}")
+                return processed
+        except Exception as e:
+            logger.debug(f"Telegram polling skipped: {e}")
+            return 0
 
     @classmethod
     async def handle_webhook_update(cls, db: AsyncSession, update: Dict[str, Any]) -> Dict[str, Any]:

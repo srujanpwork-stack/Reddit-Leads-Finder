@@ -15,10 +15,13 @@ import {
   ChevronRight,
   ExternalLink,
   ShieldCheck,
-  Send
+  Send,
+  Terminal,
+  Smartphone,
+  CheckCircle2
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { Lead, DashboardStats, MarketResearchRun } from "@/lib/types";
+import { Lead, DashboardStats, MarketResearchRun, TelegramStatus } from "@/lib/types";
 import { LeadCard } from "@/components/LeadCard";
 import { LeadDetailModal } from "@/components/LeadDetailModal";
 
@@ -26,24 +29,47 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [marketRun, setMarketRun] = useState<MarketResearchRun | null>(null);
+  const [telegramStatus, setTelegramStatus] = useState<TelegramStatus | null>(null);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | "high" | "new" | "contacted" | "saved">("all");
   const [isLoading, setIsLoading] = useState(true);
+  const [isSyncingTg, setIsSyncingTg] = useState(false);
+  const [tgSyncMsg, setTgSyncMsg] = useState<string | null>(null);
 
   const loadData = async () => {
     try {
-      const [statsData, leadsData, marketData] = await Promise.all([
+      const [statsData, leadsData, marketData, tgData] = await Promise.all([
         api.getStats().catch(() => null),
         api.getLeads({ limit: 12 }),
-        api.getLatestMarketResearch().catch(() => null)
+        api.getLatestMarketResearch().catch(() => null),
+        api.getTelegramStatus().catch(() => null)
       ]);
       if (statsData) setStats(statsData);
       setLeads(leadsData || []);
       if (marketData) setMarketRun(marketData);
+      if (tgData) setTelegramStatus(tgData);
     } catch (err) {
       console.error("Failed to load dashboard data:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleDashboardSyncTg = async () => {
+    setIsSyncingTg(true);
+    setTgSyncMsg(null);
+    try {
+      const res = await api.syncTelegramCommands();
+      if (res.success) {
+        setTgSyncMsg(`Synced ${res.commands_count || 12} commands with Telegram!`);
+        setTimeout(() => setTgSyncMsg(null), 5000);
+      } else {
+        alert("Failed to sync commands: " + (res.error || "Check bot token in Settings"));
+      }
+    } catch (err: any) {
+      alert("Telegram sync error: " + err.message);
+    } finally {
+      setIsSyncingTg(false);
     }
   };
 
@@ -271,8 +297,80 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Right Column (4 Cols): Market Research Spotlight Widget */}
+        {/* Right Column (4 Cols): Telegram Mobile Bot & Market Research */}
         <div className="lg:col-span-4 space-y-4">
+          {/* Telegram Mobile Command Center Widget */}
+          <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-900/90 via-slate-900/80 to-sky-950/30 border border-slate-800 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-400 border border-sky-500/20">
+                  <Smartphone className="w-4 h-4" />
+                </div>
+                <h2 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+                  Telegram Mobile Bot
+                </h2>
+              </div>
+
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                telegramStatus?.is_configured
+                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                  : "bg-amber-500/10 text-amber-400 border-amber-500/20"
+              }`}>
+                {telegramStatus?.is_configured ? "Bot Connected" : "Setup Required"}
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Instant mobile push alerts with interactive lead actions. Type <code className="px-1 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-[11px]">/</code> in Telegram to access commands.
+            </p>
+
+            {/* Quick Command Pills */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-slate-400 flex items-center justify-between">
+                <span>Core Slash Commands:</span>
+                <span className="text-[10px] text-sky-400 font-mono">12 Active</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {["/scan", "/leads", "/health", "/stats", "/analytics", "/market", "/communities"].map((cmd) => (
+                  <span
+                    key={cmd}
+                    className="px-2 py-0.5 rounded-md bg-slate-950/70 border border-slate-800 text-sky-300 font-mono text-[10px] font-medium"
+                  >
+                    {cmd}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Sync Feedback Message */}
+            {tgSyncMsg && (
+              <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{tgSyncMsg}</span>
+              </div>
+            )}
+
+            {/* Action buttons */}
+            <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
+              <button
+                type="button"
+                onClick={handleDashboardSyncTg}
+                disabled={isSyncingTg}
+                className="text-xs text-sky-400 hover:text-sky-300 font-medium flex items-center gap-1 disabled:opacity-50 transition-colors"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                {isSyncingTg ? "Syncing..." : "Sync Bot Commands"}
+              </button>
+
+              <Link
+                href="/settings"
+                className="text-xs text-slate-400 hover:text-slate-200 font-medium flex items-center gap-1 transition-colors"
+              >
+                Configure Bot <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+
           <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">

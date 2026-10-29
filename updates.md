@@ -373,10 +373,23 @@ Telegram automatically parses underscore prefixes as clickable links in blue tex
 - `/draft_42` to view the outreach proposal for lead #42
 - `/promote_nocode` to promote `r/nocode` to monitored communities
 
-### 4.4 Dual-Runtime Webhook Endpoints
+### 4.4 Dual-Runtime Webhook & Polling Support
 - **Cloudflare Worker**: Built-in webhook handling in [`worker/telegram.ts`](file:///home/srujan/Documents/GitHub/Reddit-Leads-Finder/worker/telegram.ts) and [`worker/index.ts`](file:///home/srujan/Documents/GitHub/Reddit-Leads-Finder/worker/index.ts) at `POST /api/v1/telegram/webhook`.
-- **Python FastAPI**: [`backend/app/routers/telegram.py`](file:///home/srujan/Documents/GitHub/Reddit-Leads-Finder/backend/app/routers/telegram.py) mounted at `/api/v1/telegram` exposing `POST /webhook` and `POST /setup-webhook`.
-- Both rountimes implement the Telegram `answerCallbackQuery` protocol to immediately dismiss user button spinners.
+- **Python FastAPI**: [`backend/app/routers/telegram.py`](file:///home/srujan/Documents/GitHub/Reddit-Leads-Finder/backend/app/routers/telegram.py) mounted at `/api/v1/telegram` exposing `POST /webhook`, `POST /setup-webhook`, `POST /sync-commands`, and `GET /status`.
+- **Local Development Polling Runner**: Python scheduler worker automatically polls Telegram (`poll_telegram_updates`) when running locally on localhost without requiring a public tunnel or webhook domain.
+- Both runtimes implement the Telegram `answerCallbackQuery` protocol to immediately dismiss user button spinners.
+
+### 4.5 Bot Autocomplete Menu Auto-Registration (`setMyCommands`)
+- **Root Cause & Fix**: Telegram client apps (iOS, Android, Desktop) only display the "/" command autocomplete menu once `setMyCommands` is called against Telegram's Bot API.
+- The system now automatically executes `register_bot_commands(bot_token)`:
+  1. On saving Telegram settings in Settings page.
+  2. On sending a test message ping.
+  3. Via 1-click **"Sync Commands to Telegram"** button in UI Dashboard and Settings.
+  4. On webhook configuration.
+
+### 4.6 Frontend UI Dashboard & Settings Command Center
+- **Main Dashboard Widget**: Added **Telegram Mobile Bot Command Center** card in the right column of [`frontend/src/app/page.tsx`](file:///home/srujan/Documents/GitHub/Reddit-Leads-Finder/frontend/src/app/page.tsx), featuring real-time connection status pill, active command pills (`/scan`, `/leads`, `/health`, `/stats`, `/analytics`, `/market`, `/communities`), and 1-click sync.
+- **Settings Page Command Reference**: Interactive commands catalog and inline keyboard guide table in [`frontend/src/app/settings/page.tsx`](file:///home/srujan/Documents/GitHub/Reddit-Leads-Finder/frontend/src/app/settings/page.tsx) with custom webhook tunnel input.
 
 ---
 

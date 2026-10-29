@@ -940,6 +940,21 @@ class MonitoringScheduler:
             except Exception as e:
                 logger.error(f"Error executing scheduled market research: {e}")
 
+    async def poll_telegram(self, db: AsyncSession):
+        """Polls Telegram for incoming text commands and callbacks when webhook is not active."""
+        stmt = select(TelegramConfig)
+        configs = (await db.execute(stmt)).scalars().all()
+        tokens = set()
+        for cfg in configs:
+            t = decrypt_secret(cfg.bot_token_encrypted) if cfg.bot_token_encrypted else None
+            if t:
+                tokens.add(t)
+        if not tokens and settings.TELEGRAM_BOT_TOKEN:
+            tokens.add(settings.TELEGRAM_BOT_TOKEN)
+
+        for bot_token in tokens:
+            await TelegramService.poll_telegram_updates(db, bot_token)
+
     async def _loop(self):
         """Main 24/7 background worker loop."""
         logger.info("24/7 Monitoring Scheduler background worker started.")
@@ -957,9 +972,17 @@ class MonitoringScheduler:
             except Exception as e:
                 logger.error(f"Unexpected error in scheduler loop: {e}", exc_info=True)
 
-            # Sleep until next scan cycle
-            sleep_sec = settings.SCAN_INTERVAL_MINUTES * 60
-            await asyncio.sleep(sleep_sec)
+            # Sleep in short slices to allow responsive Telegram command polling
+            elapsed = 0.0
+            total_sleep = float(settings.SCAN_INTERVAL_MINUTES * 60)
+            while elapsed < total_sleep and self._is_running:
+                await asyncio.sleep(2.5)
+                elapsed += 2.5
+                try:
+                    async with AsyncSessionLocal() as db:
+                        await self.poll_telegram(db)
+                except Exception:
+                    pass
 
     def start(self):
         """Starts background worker task."""

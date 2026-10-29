@@ -10,6 +10,7 @@ import {
   RedditSettings,
   AIProviderSettings,
   TelegramSettings,
+  TelegramStatus,
   GeneratedMessage,
   SubredditEvaluation,
   PipelineStageLog,
@@ -211,6 +212,19 @@ export const api = {
     }),
   testTelegramConnection: () =>
     fetchJson<{ status: string; message: string }>("/settings/telegram/test", { method: "POST" }),
+  getTelegramStatus: () =>
+    fetchJson<TelegramStatus>("/telegram/status"),
+  syncTelegramCommands: () =>
+    fetchJson<{ success: boolean; commands_count?: number; error?: string }>("/telegram/sync-commands", { method: "POST" }),
+  setupTelegramWebhook: (webhookUrl?: string) =>
+    fetchJson<{ success: boolean; webhookResult?: any; commandsResult?: any; error?: string }>("/telegram/setup-webhook", {
+      method: "POST",
+      body: JSON.stringify(webhookUrl ? { webhook_url: webhookUrl } : {})
+    }),
+  getTelegramWebhookInfo: () =>
+    fetchJson<{ success: boolean; webhook_info?: any; error?: string }>("/telegram/webhook-info"),
+  deleteTelegramWebhook: () =>
+    fetchJson<{ success: boolean; result?: any; error?: string }>("/telegram/delete-webhook", { method: "POST" }),
 
   // Account & Privacy
   exportUserData: () => fetchJson<any>("/auth/export-data", { method: "POST" }),

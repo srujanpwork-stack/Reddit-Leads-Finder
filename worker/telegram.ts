@@ -217,17 +217,115 @@ export class TelegramService {
     }
   }
 
+  static DEFAULT_BOT_COMMANDS = [
+    { command: "health", description: "System health, APIs status & past scan cycles" },
+    { command: "scan", description: "Trigger an immediate live scan for leads" },
+    { command: "leads", description: "View latest qualified freelance leads" },
+    { command: "stats", description: "Leads count, priorities & source breakdown" },
+    { command: "analytics", description: "Outcome conversion funnels & win rates" },
+    { command: "market", description: "Market research niches & demand gaps" },
+    { command: "communities", description: "Candidate communities & yield rankings" },
+    { command: "sources", description: "Multi-source adapter health & telemetry" },
+    { command: "pipeline", description: "Decision funnel & rejection reasons breakdown" },
+    { command: "outbox", description: "Notification outbox queue delivery status" },
+    { command: "services", description: "Active service profiles & preferences" },
+    { command: "help", description: "Show complete bot commands & action guide" }
+  ];
+
   /**
-   * Tests Telegram credentials by sending a live ping.
+   * Registers bot command autocomplete menu with Telegram Bot API via setMyCommands,
+   * sets the scope for all private chats, and activates the chat menu button.
+   */
+  static async registerBotCommands(botToken: string): Promise<{ success: boolean; commands_count?: number; error?: string }> {
+    if (!botToken) return { success: false, error: "Missing botToken" };
+    try {
+      // 1. Default commands
+      const res = await fetch(`${this.API_BASE}/bot${botToken}/setMyCommands`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ commands: this.DEFAULT_BOT_COMMANDS })
+      });
+      const data: any = await res.json();
+
+      // 2. All private chats scope
+      await fetch(`${this.API_BASE}/bot${botToken}/setMyCommands`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          commands: this.DEFAULT_BOT_COMMANDS,
+          scope: { type: "all_private_chats" }
+        })
+      });
+
+      // 3. Activate Menu Button in chats
+      await fetch(`${this.API_BASE}/bot${botToken}/setChatMenuButton`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ menu_button: { type: "commands" } })
+      });
+
+      return {
+        success: Boolean(data?.ok),
+        commands_count: this.DEFAULT_BOT_COMMANDS.length,
+        error: data?.description
+      };
+    } catch (e: any) {
+      return { success: false, error: e.message || String(e) };
+    }
+  }
+
+  /**
+   * Inspects current webhook status, URL, pending update count, and last delivery errors from Telegram.
+   */
+  static async getWebhookInfo(botToken: string): Promise<{ success: boolean; webhook_info?: any; error?: string }> {
+    if (!botToken) return { success: false, error: "Missing botToken" };
+    try {
+      const res = await fetch(`${this.API_BASE}/bot${botToken}/getWebhookInfo`);
+      const data: any = await res.json();
+      return {
+        success: Boolean(data?.ok),
+        webhook_info: data?.result || {}
+      };
+    } catch (e: any) {
+      return { success: false, error: e.message || String(e) };
+    }
+  }
+
+  /**
+   * Deletes webhook registration so long polling (getUpdates) can operate without 409 conflict.
+   */
+  static async deleteWebhook(botToken: string): Promise<{ success: boolean; result?: any; error?: string }> {
+    if (!botToken) return { success: false, error: "Missing botToken" };
+    try {
+      const res = await fetch(`${this.API_BASE}/bot${botToken}/deleteWebhook`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ drop_pending_updates: false })
+      });
+      const data: any = await res.json();
+      return {
+        success: Boolean(data?.ok),
+        result: data
+      };
+    } catch (e: any) {
+      return { success: false, error: e.message || String(e) };
+    }
+  }
+
+  /**
+   * Tests Telegram credentials by sending a live ping and auto-registers slash commands.
    */
   static async sendTestMessage(botToken: string, chatId: string): Promise<{ success: boolean; message: string }> {
+    // Automatically register autocomplete commands with Telegram
+    await this.registerBotCommands(botToken);
+
     const text = `🚀 <b>Reddit Freelance Lead Finder</b>\n\n` +
       `Telegram notification test successful! Your bot is connected and will receive instant alerts ` +
       `for high-priority opportunities matching your services.`;
 
     const result = await this.sendTelegramRaw(botToken, chatId, text);
     if (result.success) {
-      return { success: true, message: "Test message delivered successfully to Telegram!" };
+      return { success: true, message: "Test message delivered successfully to Telegram! Bot commands synced." };
     }
     return { success: false, message: result.error || "Failed to deliver Telegram test message" };
   }
@@ -348,10 +446,11 @@ export class TelegramService {
    */
   static async setupWebhook(
     botToken: string,
-    originUrl: string
+    originUrl: string,
+    customWebhookUrl?: string | null
   ): Promise<{ success: boolean; webhookResult?: any; commandsResult?: any; error?: string }> {
     if (!botToken) return { success: false, error: "Missing botToken" };
-    const webhookUrl = `${originUrl.replace(/\/+$/, "")}/api/v1/telegram/webhook`;
+    const webhookUrl = customWebhookUrl ? customWebhookUrl.trim() : `${originUrl.replace(/\/+$/, "")}/api/v1/telegram/webhook`;
 
     try {
       const whResp = await fetch(`${this.API_BASE}/bot${botToken}/setWebhook`, {
@@ -363,28 +462,7 @@ export class TelegramService {
         })
       });
       const whData = await whResp.json();
-
-      const cmdResp = await fetch(`${this.API_BASE}/bot${botToken}/setMyCommands`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          commands: [
-            { command: "health", description: "System health, APIs status & past 10 scan cycles" },
-            { command: "scan", description: "Trigger an immediate live scan for leads" },
-            { command: "leads", description: "View latest qualified freelance leads" },
-            { command: "stats", description: "Leads count, priorities & source breakdown" },
-            { command: "analytics", description: "Outcome conversion funnels & win rates" },
-            { command: "market", description: "Market research niches & demand gaps" },
-            { command: "communities", description: "Candidate communities & yield rankings" },
-            { command: "sources", description: "Multi-source adapter health & telemetry" },
-            { command: "pipeline", description: "Decision funnel & rejection reasons breakdown" },
-            { command: "outbox", description: "Notification outbox queue delivery status" },
-            { command: "services", description: "Active service profiles & preferences" },
-            { command: "help", description: "Show complete bot commands & action guide" }
-          ]
-        })
-      });
-      const cmdData = await cmdResp.json();
+      const cmdData = await this.registerBotCommands(botToken);
 
       return {
         success: Boolean((whData as any)?.ok),

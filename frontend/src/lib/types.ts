@@ -322,6 +322,21 @@ export interface TelegramSettings {
   last_sent_at?: string;
 }
 
+export interface TelegramBotCommand {
+  command: string;
+  description: string;
+}
+
+export interface TelegramStatus {
+  is_configured: boolean;
+  is_enabled: boolean;
+  has_bot_token: boolean;
+  has_chat_id: boolean;
+  chat_id: string;
+  commands_count: number;
+  commands: TelegramBotCommand[];
+}
+
 export type PipelineStage =
   | "retrieval"
   | "normalization"

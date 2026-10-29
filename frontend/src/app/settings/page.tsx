@@ -17,7 +17,12 @@ import {
   HelpCircle,
   Cpu,
   Target,
-  Lightbulb
+  Lightbulb,
+  Terminal,
+  Smartphone,
+  CheckCircle2,
+  MessageSquare,
+  Copy
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { RedditSettings, AIProviderSettings, TelegramSettings } from "@/lib/types";
@@ -120,6 +125,15 @@ export default function SettingsPage() {
   const [testedSubreddit, setTestedSubreddit] = useState("forhire");
   const [subredditResult, setSubredditResult] = useState<any | null>(null);
   const [isEvaluatingSub, setIsEvaluatingSub] = useState(false);
+  const [isSyncingCommands, setIsSyncingCommands] = useState(false);
+  const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
+  const [customWebhookUrl, setCustomWebhookUrl] = useState("");
+  const [isSettingWebhook, setIsSettingWebhook] = useState(false);
+  const [webhookStatusMsg, setWebhookStatusMsg] = useState<string | null>(null);
+  const [webhookInfo, setWebhookInfo] = useState<any | null>(null);
+  const [isLoadingWebhookInfo, setIsLoadingWebhookInfo] = useState(false);
+  const [isDeletingWebhook, setIsDeletingWebhook] = useState(false);
+  const [hasCopiedBotFather, setHasCopiedBotFather] = useState(false);
 
   const loadSettings = async () => {
     try {
@@ -328,6 +342,94 @@ export default function SettingsPage() {
     } finally {
       setIsTestingTG(false);
     }
+  };
+
+  const handleSyncCommands = async () => {
+    setIsSyncingCommands(true);
+    setSyncStatusMsg(null);
+    try {
+      const res = await api.syncTelegramCommands();
+      if (res.success) {
+        setSyncStatusMsg(`Successfully registered ${res.commands_count || 12} commands with Telegram Bot API! The "/" autocomplete menu is now active in your Telegram app.`);
+        setTimeout(() => setSyncStatusMsg(null), 8000);
+      } else {
+        alert("Failed to sync bot commands: " + (res.error || "Unknown error"));
+      }
+    } catch (err: any) {
+      alert("Failed to sync commands: " + err.message);
+    } finally {
+      setIsSyncingCommands(false);
+    }
+  };
+
+  const handleSetupWebhook = async () => {
+    setIsSettingWebhook(true);
+    setWebhookStatusMsg(null);
+    try {
+      const res = await api.setupTelegramWebhook(customWebhookUrl || undefined);
+      if (res.success) {
+        setWebhookStatusMsg("Webhook and slash commands successfully registered with Telegram!");
+        setTimeout(() => setWebhookStatusMsg(null), 8000);
+      } else {
+        alert("Webhook setup failed: " + (res.error || "Check your bot token"));
+      }
+    } catch (err: any) {
+      alert("Webhook setup error: " + err.message);
+    } finally {
+      setIsSettingWebhook(false);
+    }
+  };
+
+  const handleCheckWebhook = async () => {
+    setIsLoadingWebhookInfo(true);
+    try {
+      const res = await api.getTelegramWebhookInfo();
+      if (res.success) {
+        setWebhookInfo(res.webhook_info);
+      } else {
+        alert("Failed to get webhook info: " + (res.error || "Unknown error"));
+      }
+    } catch (err: any) {
+      alert("Error checking webhook: " + err.message);
+    } finally {
+      setIsLoadingWebhookInfo(false);
+    }
+  };
+
+  const handleDeleteWebhook = async () => {
+    setIsDeletingWebhook(true);
+    try {
+      const res = await api.deleteTelegramWebhook();
+      if (res.success) {
+        setWebhookStatusMsg("Webhook removed from Telegram! Long-polling is now active for local development.");
+        setWebhookInfo({ url: "", pending_update_count: 0 });
+        setTimeout(() => setWebhookStatusMsg(null), 8000);
+      } else {
+        alert("Failed to remove webhook: " + (res.error || "Unknown error"));
+      }
+    } catch (err: any) {
+      alert("Error clearing webhook: " + err.message);
+    } finally {
+      setIsDeletingWebhook(false);
+    }
+  };
+
+  const handleCopyBotFather = () => {
+    const text = `health - System health, APIs status & past scan cycles
+scan - Trigger an immediate live scan for leads
+leads - View latest qualified freelance leads
+stats - Leads count, priorities & source breakdown
+analytics - Outcome conversion funnels & win rates
+market - Market research niches & demand gaps
+communities - Candidate communities & yield rankings
+sources - Multi-source adapter health & telemetry
+pipeline - Decision funnel & rejection reasons breakdown
+outbox - Notification outbox queue delivery status
+services - Active service profiles & preferences
+help - Show complete bot commands & action guide`;
+    navigator.clipboard.writeText(text);
+    setHasCopiedBotFather(true);
+    setTimeout(() => setHasCopiedBotFather(false), 3000);
   };
 
   const handleExportData = async () => {
@@ -1120,24 +1222,212 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="button"
-              onClick={handleTestTelegram}
-              disabled={isTestingTG || !tgForm.chat_id}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors disabled:opacity-50"
-            >
-              {isTestingTG ? "Sending..." : "Send Test Ping"}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSyncCommands}
+                disabled={isSyncingCommands}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-sky-950/80 hover:bg-sky-900 text-sky-300 border border-sky-800/60 transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                title="Registers bot slash commands (/scan, /leads, /health, etc.) with Telegram Bot API setMyCommands"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                {isSyncingCommands ? "Syncing Commands..." : "Sync Commands to Telegram"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTestTelegram}
+                disabled={isTestingTG || !tgForm.chat_id}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors disabled:opacity-50"
+              >
+                {isTestingTG ? "Sending..." : "Send Test Ping"}
+              </button>
+            </div>
 
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-500 text-white shadow-sm transition-all"
+              className="px-5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-500 text-white shadow-sm transition-all"
             >
               {tgStatus || "Save Telegram Settings"}
             </button>
           </div>
         </form>
+
+        {syncStatusMsg && (
+          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span className="leading-relaxed">{syncStatusMsg}</span>
+          </div>
+        )}
+
+        {/* Mobile Bot Webhook Gateway & Inbound Diagnostics */}
+        <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-sky-400" />
+              <h3 className="text-xs font-bold text-slate-200">Mobile Bot Webhook & Inbound Gateway</h3>
+            </div>
+            <span className="text-[11px] text-slate-400 font-mono">
+              /api/v1/telegram/webhook
+            </span>
+          </div>
+
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            In cloud deployments (Cloudflare Worker or production domain), Telegram delivers instant push callbacks. In local development on localhost, you can either enter a public tunnel URL (ngrok/Cloudflare tunnel), or click <b>"Clear Webhook"</b> to use automatic background polling.
+          </p>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              placeholder="https://your-public-tunnel.ngrok-free.app (optional custom webhook URL)"
+              value={customWebhookUrl}
+              onChange={(e) => setCustomWebhookUrl(e.target.value)}
+              className="flex-1 p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 font-mono text-xs focus:outline-none focus:border-sky-500"
+            />
+            <button
+              type="button"
+              onClick={handleSetupWebhook}
+              disabled={isSettingWebhook}
+              className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all shrink-0 disabled:opacity-50"
+            >
+              {isSettingWebhook ? "Registering..." : "Register Webhook"}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleCheckWebhook}
+              disabled={isLoadingWebhookInfo}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors disabled:opacity-50"
+            >
+              {isLoadingWebhookInfo ? "Checking..." : "Inspect Live Webhook Status"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDeleteWebhook}
+              disabled={isDeletingWebhook}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/20 transition-colors disabled:opacity-50"
+              title="Deletes active webhook from Telegram API so long polling can run in local development without HTTP 409 conflict"
+            >
+              {isDeletingWebhook ? "Removing..." : "Clear Webhook (Enable Local Polling)"}
+            </button>
+          </div>
+
+          {webhookInfo && (
+            <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5 text-[11px] font-mono">
+              <div className="text-slate-300 font-sans font-bold text-xs flex items-center justify-between">
+                <span>Telegram API Live Webhook Diagnostic:</span>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                  webhookInfo.url ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-sky-500/10 text-sky-400 border border-sky-500/20"
+                }`}>
+                  {webhookInfo.url ? "Webhook Active" : "Polling Active"}
+                </span>
+              </div>
+              <div className="text-slate-400">
+                <span className="text-slate-500">Registered URL:</span> {webhookInfo.url || "None (Using long polling)"}
+              </div>
+              <div className="text-slate-400">
+                <span className="text-slate-500">Pending Telegram Updates:</span> <span className="text-sky-300 font-semibold">{webhookInfo.pending_update_count ?? 0}</span>
+              </div>
+              {webhookInfo.last_error_message && (
+                <div className="text-rose-400">
+                  <span className="text-rose-500 font-bold">Last Error:</span> {webhookInfo.last_error_message}
+                </div>
+              )}
+            </div>
+          )}
+
+          {webhookStatusMsg && (
+            <p className="text-[11px] text-emerald-400 font-medium flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {webhookStatusMsg}
+            </p>
+          )}
+        </div>
+
+        {/* Telegram Command Center & Slash Commands Cheatsheet */}
+        <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Terminal className="w-4 h-4 text-sky-400" />
+              <h3 className="text-xs font-bold text-slate-200">Telegram Bot Command Center & Mobile Actions</h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyBotFather}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-800 transition-colors flex items-center gap-1"
+                title="Copies commands in BotFather /setcommands format"
+              >
+                {hasCopiedBotFather ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {hasCopiedBotFather ? "Copied for @BotFather!" : "Copy for @BotFather"}
+              </button>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                12 Commands
+              </span>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 space-y-1 text-xs text-sky-300">
+            <p className="font-semibold text-slate-100 flex items-center gap-1.5">
+              <Lightbulb className="w-4 h-4 text-sky-400" />
+              How to see commands in Telegram:
+            </p>
+            <p className="text-[11px] text-sky-200/90 leading-relaxed">
+              1. Tap the <b>[Menu]</b> button next to the chat text bar or type <code className="px-1 py-0.5 rounded bg-slate-900 font-mono">/</code> in your chat.<br />
+              2. If Telegram has cached old commands, force-close and restart your Telegram app, or copy the commands above and send <code className="px-1 py-0.5 rounded bg-slate-900 font-mono">/setcommands</code> to <b>@BotFather</b>.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {[
+              { cmd: "/health", desc: "Inspect system health, APIs status, and past 10 scan cycles", badge: "Diagnostic" },
+              { cmd: "/scan", desc: "Trigger an immediate live scan cycle across configured communities", badge: "Action" },
+              { cmd: "/leads", desc: "List top 5 qualified leads with score, class, budget & direct link", badge: "Leads" },
+              { cmd: "/lead <id>", desc: "Deep dive inspection of a specific lead with full breakdown", badge: "Leads" },
+              { cmd: "/strategy <id>", desc: "Generate tactical 3-step client acquisition strategy & proposal", badge: "AI Strategic" },
+              { cmd: "/draft <id>", desc: "Generate tailored outreach message customized to client need", badge: "AI Proposal" },
+              { cmd: "/stats", desc: "Overview of discovered leads, priority distribution & pipeline status", badge: "Metrics" },
+              { cmd: "/analytics", desc: "Conversion funnels, win rate & outcome statistics", badge: "Analytics" },
+              { cmd: "/market", desc: "Inspect top 3 daily market niches and customer problems", badge: "Market" },
+              { cmd: "/communities", desc: "Subreddit yield rankings and qualified lead performance", badge: "Sources" },
+              { cmd: "/sources", desc: "Multi-source adapter health, posts examined & telemetry", badge: "Telemetry" },
+              { cmd: "/pipeline", desc: "Decision funnel drop-off and rejection reason code breakdown", badge: "Pipeline" },
+              { cmd: "/outbox", desc: "Review notification outbox queue, pending alerts & retries", badge: "Outbox" },
+              { cmd: "/services", desc: "Active service profiles, keywords and hourly rate preferences", badge: "Config" },
+              { cmd: "/help", desc: "Display complete mobile cheat sheet with all action buttons", badge: "Guide" }
+            ].map((item, idx) => (
+              <div key={idx} className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/80 flex items-start justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="font-mono text-xs font-bold text-sky-300">{item.cmd}</div>
+                  <div className="text-[11px] text-slate-400 leading-snug">{item.desc}</div>
+                </div>
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">
+                  {item.badge}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-900/50 border border-slate-800 space-y-1.5 text-[11px] text-slate-400">
+            <div className="font-semibold text-slate-300 flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-brand-400" />
+              Inline Interactive Keyboard Buttons:
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">👍 Mark Relevant</span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">👎 Reject</span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">⭐ Pursue</span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">🚀 Approach Strategy</span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">✍️ Draft Proposal</span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">🏆 Won</span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">❌ Lost</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* 4. Privacy, Data Export & Deletion */}

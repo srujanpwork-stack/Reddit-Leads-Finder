@@ -936,7 +936,64 @@ export default {
       if (path === "/api/v1/telegram/setup-webhook" || path === "/telegram/setup-webhook") {
         const tgCfg = await env.DB.prepare("SELECT bot_token_encrypted FROM telegram_configs WHERE user_id = 1").first<any>();
         const botToken = tgCfg?.bot_token_encrypted || env.TELEGRAM_BOT_TOKEN;
-        const res = await TelegramService.setupWebhook(botToken, url.origin);
+        if (!botToken) {
+          return jsonResponse({ detail: "Telegram bot token is not configured in database or environment variables." }, 400);
+        }
+        let customUrl: string | null = null;
+        try {
+          const body: any = await request.json();
+          if (body?.webhook_url) customUrl = String(body.webhook_url).trim();
+        } catch {}
+        const res = await TelegramService.setupWebhook(botToken, url.origin, customUrl);
+        return jsonResponse(res);
+      }
+
+      // Telegram Sync Commands Handler (registers 12 slash commands with setMyCommands)
+      if (path === "/api/v1/telegram/sync-commands" || path === "/telegram/sync-commands") {
+        const tgCfg = await env.DB.prepare("SELECT bot_token_encrypted FROM telegram_configs WHERE user_id = 1").first<any>();
+        const botToken = tgCfg?.bot_token_encrypted || env.TELEGRAM_BOT_TOKEN;
+        if (!botToken) {
+          return jsonResponse({ detail: "Telegram bot token is not configured in database or environment variables." }, 400);
+        }
+        const res = await TelegramService.registerBotCommands(botToken);
+        return jsonResponse(res);
+      }
+
+      // Telegram Status & Command Catalog Handler
+      if (path === "/api/v1/telegram/status" || path === "/telegram/status") {
+        const tgCfg = await env.DB.prepare("SELECT * FROM telegram_configs WHERE user_id = 1").first<any>();
+        const botToken = tgCfg?.bot_token_encrypted || env.TELEGRAM_BOT_TOKEN;
+        const chatId = tgCfg?.chat_id || env.TELEGRAM_DEFAULT_CHAT_ID;
+        return jsonResponse({
+          is_configured: Boolean(botToken && chatId),
+          is_enabled: Boolean(tgCfg?.is_enabled),
+          has_bot_token: Boolean(botToken),
+          has_chat_id: Boolean(chatId),
+          chat_id: chatId || "",
+          commands_count: TelegramService.DEFAULT_BOT_COMMANDS.length,
+          commands: TelegramService.DEFAULT_BOT_COMMANDS
+        });
+      }
+
+      // Telegram Webhook Info Diagnostic Handler
+      if (path === "/api/v1/telegram/webhook-info" || path === "/telegram/webhook-info") {
+        const tgCfg = await env.DB.prepare("SELECT bot_token_encrypted FROM telegram_configs WHERE user_id = 1").first<any>();
+        const botToken = tgCfg?.bot_token_encrypted || env.TELEGRAM_BOT_TOKEN;
+        if (!botToken) {
+          return jsonResponse({ detail: "Telegram bot token is not configured." }, 400);
+        }
+        const res = await TelegramService.getWebhookInfo(botToken);
+        return jsonResponse(res);
+      }
+
+      // Telegram Delete Webhook Handler (resets to long polling)
+      if (path === "/api/v1/telegram/delete-webhook" || path === "/telegram/delete-webhook") {
+        const tgCfg = await env.DB.prepare("SELECT bot_token_encrypted FROM telegram_configs WHERE user_id = 1").first<any>();
+        const botToken = tgCfg?.bot_token_encrypted || env.TELEGRAM_BOT_TOKEN;
+        if (!botToken) {
+          return jsonResponse({ detail: "Telegram bot token is not configured." }, 400);
+        }
+        const res = await TelegramService.deleteWebhook(botToken);
         return jsonResponse(res);
       }
 
@@ -2487,6 +2544,12 @@ export default {
             body.quiet_hours_end ?? null,
             user.id
           ).run();
+
+          const updatedTg = await env.DB.prepare("SELECT bot_token_encrypted, is_enabled FROM telegram_configs WHERE user_id = ?").bind(user.id).first<any>();
+          const rawToken = updatedTg?.bot_token_encrypted || env.TELEGRAM_BOT_TOKEN;
+          if (rawToken && (body.is_enabled || updatedTg?.is_enabled)) {
+            await TelegramService.registerBotCommands(rawToken);
+          }
 
           return jsonResponse({ status: "success" });
         }

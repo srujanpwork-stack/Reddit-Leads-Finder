@@ -283,28 +283,20 @@ Per Section 7.2 of the specification, we investigated whether Google Antigravity
 - **Rationale**: Google Antigravity provides agentic development inside the local IDE and CLI, but does not currently expose an authorized public OAuth identity provider for external standalone web services to proxy inference tokens.
 - **Handling**: The application surfaces an informational status card under **Settings > AI Provider** explaining this limitation and directing users to OpenRouter.
 
-### 7.5 Telegram Bot & Webhook Command Center Setup
+### 7.5 Telegram Bot & Mobile Command Center Setup
 1. Open Telegram and search for `@BotFather`.
 2. Send `/newbot` and follow the prompts to choose a name and username (e.g. `MyLeadsFinderBot`).
 3. Copy the HTTP API token provided by BotFather.
 4. Start a chat with your new bot and click **Start**.
 5. To obtain your Chat ID, message `@userinfobot` on Telegram; it will reply with your numerical ID.
-6. In the dashboard, navigate to **Settings > Telegram Notifications**, paste your token and Chat ID, check **Enable**, and click **Send Test Ping**.
-7. **Activate Interactive Webhook & Commands**:
-   - **Cloudflare Worker**: The worker automatically handles updates at `/api/v1/telegram/webhook`. Register the webhook and slash commands by issuing:
-     ```bash
-     curl -X POST "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook" \
-       -H "Content-Type: application/json" \
-       -d '{"url":"https://<YOUR_WORKER_DOMAIN>/api/v1/telegram/webhook","allowed_updates":["message","callback_query"]}'
-     ```
-   - **Python FastAPI**: Register the webhook via the built-in management endpoint:
-     ```bash
-     curl -X POST "http://localhost:8000/api/v1/telegram/setup-webhook" \
-       -H "Authorization: Bearer <YOUR_ACCESS_TOKEN>" \
-       -H "Content-Type: application/json" \
-       -d '{"origin_url":"https://<YOUR_PUBLIC_DOMAIN>"}'
-     ```
-   - Once set up, Telegram will show the bot command menu and all inline buttons (`[👍 Relevant]`, `[🎯 View Strategy]`, `[📝 Outreach Draft]`, etc.) will respond in real time!
+6. In the dashboard, navigate to **Settings > Telegram Notifications**, paste your token and Chat ID, check **Enable**, and click **Save Telegram Settings** or **Send Test Ping**.
+7. **Bot Slash Commands Auto-Registration (`setMyCommands`)**:
+   - The application automatically registers all 12 core slash commands (`/scan`, `/leads`, `/health`, `/stats`, `/analytics`, `/market`, etc.) with Telegram's Bot API whenever you save settings or send a test ping.
+   - You can also click the **"Sync Commands to Telegram"** button in **Settings** or on the **Main Dashboard** at any time to instantly refresh the `/` autocomplete menu in your Telegram mobile/desktop app.
+8. **Real-Time Interactive Webhook & Polling Support**:
+   - **Local Development / Docker**: The Python backend worker includes an automatic background polling loop (`poll_telegram_updates`). All inbound `/` slash commands and interactive buttons work out-of-the-box on localhost without requiring a public domain or tunnel!
+   - **Cloudflare Worker & Production Deployments**: Webhook updates are served at `POST /api/v1/telegram/webhook`. Use the 1-click **"Register Webhook"** field in Settings (or pass a custom ngrok/tunnel URL) to link Telegram directly to your edge deployment.
+   - Once synced, tapping `/` in your Telegram chat displays the interactive command catalog, and lead notification cards display 1-tap interactive inline action buttons (`[👍 Relevant]`, `[🎯 Approach Strategy]`, `[📝 Outreach Draft]`, `[🏆 Won]`).
 
 ---
 
