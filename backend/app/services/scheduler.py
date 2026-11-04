@@ -82,13 +82,9 @@ class MonitoringScheduler:
         """
         source_name_map = {
             "reddit": "reddit_feed",
-            "reddit_feed": "reddit_feed",
-            "hacker_news": "hacker_news",
-            "job_feed": "job_feed"
+            "reddit_feed": "reddit_feed"
         }
-        sources_to_run = [s for s in (enabled_sources if enabled_sources is not None else ["reddit"]) if s]
-        if not sources_to_run:
-            sources_to_run = ["reddit"]
+        sources_to_run = ["reddit"]
 
         # Fetch or initialize SourceScanState for each source
         scan_states: Dict[str, SourceScanState] = {}

@@ -119,10 +119,21 @@ export class ScoringEngine {
     }
 
     const fullText = `${cleanTitle} \n ${cleanBody}`.toLowerCase();
+    const hasExplicitHiring = /^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b/i.test(cleanTitle) ||
+      /\b(?:looking to hire|need to hire|actively hiring|paying \$?\d+|paid gig|bounty)\b/i.test(cleanTitle);
 
     // 1. Fast regex disqualification
     for (const item of DISQUALIFYING_PATTERNS) {
       if (item.regex.test(fullText)) {
+        if (hasExplicitHiring) {
+          const isAlwaysDisqualified = item.reason_code === "full_time_employment" || item.reason_code === "homework_or_academic" || item.reason_code === "unpaid_or_free_work";
+          const isContractorAd = /\b(?:\[for hire\]|for hire|hire me|offering my services|available for hire|open to work|my portfolio)\b/i.test(fullText);
+          if (!isAlwaysDisqualified && !isContractorAd) {
+            if (item.reason_code === "self_promotion" || item.reason_code === "discussion_without_clear_opportunity") {
+              continue;
+            }
+          }
+        }
         return [false, item.reason, item.reason_code];
       }
     }
@@ -644,9 +655,9 @@ export class ScoringEngine {
     }
 
     // Opportunity Class Hard Gate:
-    // Direct requires intent >= 8, Emerging requires intent/pain >= 6
-    const minIntentReq = opportunityClass === "direct" ? 8 : 6;
-    if (buyingIntentScore < minIntentReq) {
+    // Loosened: Direct requires intent >= 6 (or explicit hiring tag), Emerging requires intent/pain >= 5
+    const minIntentReq = opportunityClass === "direct" ? 6 : 5;
+    if (buyingIntentScore < minIntentReq && !hasHiringTag) {
       return {
         total_score: 0,
         priority: "low",

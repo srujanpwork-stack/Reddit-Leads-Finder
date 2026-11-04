@@ -21,7 +21,7 @@
   ],
   "triggers": {
     "crons": [
-      "*/6 * * * *",
+      "*/8 * * * *",
       "0 2 * * *"
     ]
   },
@@ -29,12 +29,12 @@
     "ENVIRONMENT": "production",
     "REDDIT_DEMO_MODE": "false",
     "REDDIT_USER_AGENT": "web:com.freelanceleads.finder:v1.0.0 (by /u/FreelanceFinderApp)",
-    "SCAN_INTERVAL_MINUTES": "6",
+    "SCAN_INTERVAL_MINUTES": "8",
     "MARKET_RESEARCH_INTERVAL_HOURS": "24",
     "DEFAULT_MODEL_CLASSIFICATION": "meta-llama/llama-3.3-70b-instruct",
     "DEFAULT_MODEL_PROPOSAL": "deepseek/deepseek-chat",
     "TYPESAFE_BASE_URL": "https://api.typesafe.ai/v1",
     "JEV_MODEL": "jev-latest",
-    "USE_JEV_FILTER": "true"
+    "USE_JEV_FILTER": "false"
   }
 }

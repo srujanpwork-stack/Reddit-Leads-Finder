@@ -3,8 +3,6 @@ import logging
 from typing import Dict, List, Optional
 from app.services.adapters.base import SourceAdapter, SourceFetchResult
 from app.services.adapters.reddit_adapter import RedditSourceAdapter
-from app.services.adapters.hacker_news_adapter import HackerNewsSourceAdapter
-from app.services.adapters.job_feed_adapter import JobFeedSourceAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -19,8 +17,6 @@ class SourceAdapterRegistry:
         self._adapters: Dict[str, SourceAdapter] = {}
         # Register default adapters
         self.register_adapter(RedditSourceAdapter())
-        self.register_adapter(HackerNewsSourceAdapter())
-        self.register_adapter(JobFeedSourceAdapter())
 
     def register_adapter(self, adapter: SourceAdapter):
         """Registers a source adapter under its source_name."""

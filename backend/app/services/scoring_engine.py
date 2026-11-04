@@ -89,12 +89,19 @@ class LeadScoringEngine:
             return False, "Empty or malformed post content", "empty_content"
 
         full_text = f"{clean_title}\n{clean_body}".lower()
+        has_explicit_hiring = bool(re.search(r"^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b", clean_title, re.I)) or bool(re.search(r"\b(?:looking to hire|need to hire|actively hiring|paying \$?\d+|paid gig|bounty)\b", clean_title, re.I))
 
         # 1. Check disqualifying patterns
         for item in DISQUALIFYING_PATTERNS:
             pattern, reason = item[0], item[1]
             code = item[2] if len(item) > 2 else "heuristic_disqualified"
             if re.search(pattern, full_text):
+                if has_explicit_hiring:
+                    is_always_disqualified = code in ("full_time_employment", "homework_or_academic", "unpaid_or_free_work")
+                    is_contractor_ad = bool(re.search(r"\b(?:\[for hire\]|for hire|hire me|offering my services|available for hire|open to work|my portfolio)\b", full_text, re.I))
+                    if not is_always_disqualified and not is_contractor_ad:
+                        if code in ("self_promotion", "discussion_without_clear_opportunity"):
+                            continue
                 return False, reason, code
 
         # 2. Non-hiring subreddit gate (Re-evaluated for Phase 2)
@@ -490,10 +497,10 @@ class LeadScoringEngine:
             }
 
         # Opportunity Class Hard Gate:
-        # Class A (Direct): Requires verified hiring intent (score >= 8)
-        # Class B (Emerging): Requires problem clarity / bottleneck score (score >= 6)
-        min_intent_req = 8 if opportunity_class == "direct" else 6
-        if buying_intent_score < min_intent_req:
+        # Loosened: Direct requires intent >= 6 (or explicit hiring tag), Emerging requires intent/pain >= 5
+        has_hiring_tag = bool(re.search(r"^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b", title, re.IGNORECASE))
+        min_intent_req = 6 if opportunity_class == "direct" else 5
+        if buying_intent_score < min_intent_req and not has_hiring_tag:
             return {
                 "total_score": 0,
                 "priority": "low",

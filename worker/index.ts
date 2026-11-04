@@ -44,6 +44,18 @@ export async function logPipelineStage(
   reasonDetails: string | null = null,
   metrics: Record<string, any> | null = null
 ): Promise<void> {
+  // Rate-limit optimization: Avoid exhausting Cloudflare D1's 100,000 daily write quota.
+  // Persist only high-value pipeline records (qualified leads, notifications, reviews, or active lead events).
+  const isHighValueLog = Boolean(leadId) ||
+    status === "qualified" ||
+    stage === "review" ||
+    stage === "jev_classification" ||
+    stage.startsWith("notification");
+
+  if (!isHighValueLog) {
+    return;
+  }
+
   try {
     await env.DB.prepare(`
       INSERT INTO pipeline_stage_logs (
@@ -104,9 +116,8 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
   const subreddits = allSubs.size > 0
     ? Array.from(allSubs)
     : COMPREHENSIVE_SUBREDDITS;
-  const enabledSources = allSources.size > 0
-    ? Array.from(allSources)
-    : ["reddit", "hacker_news", "job_feed"];
+  // Strictly Reddit-only source ingestion
+  const enabledSources = ["reddit"];
 
   // 4. Fetch recent posts across enabled sources in parallel
   const cursor = scanState?.last_post_cursor;
@@ -247,23 +258,23 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
         service_match_score: scoreResult.service_match_score
       });
 
-      // Freelance Buying Intent Hard Gate:
-      // A freelance opportunity MUST have verified client hiring intent (buying_intent_score >= 8)
-      if (scoreResult.buying_intent_score < 8) {
-        await logPipelineStage(env, postId, uCtx.user.id, null, "qualification", "rejected", "low_buying_intent", `Buying intent score ${scoreResult.buying_intent_score} < 8 threshold`, { score: scoreResult.buying_intent_score });
+      // Freelance Buying Intent Gate:
+      // Loosened: requires intent score >= 6 (loosened from 8), or title has explicit hiring indicators
+      const hasHiringTag = /^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b/i.test(p.title) ||
+        /\b(?:looking to hire|need to hire|actively hiring|paying \$?\d+|bounty|paid gig)\b/i.test(p.title);
+      const minBuyingIntent = hasHiringTag ? 4 : 6;
+      if (scoreResult.buying_intent_score < minBuyingIntent && !hasHiringTag) {
         continue;
       }
 
       // Freelance Service Relevance Gate:
-      // If the user has active service profiles, the post MUST have genuine alignment with user capabilities (>= 6 pts)
-      if (uCtx.services.length > 0 && scoreResult.service_match_score < 6) {
-        await logPipelineStage(env, postId, uCtx.user.id, null, "qualification", "rejected", "no_service_match", `Service match score ${scoreResult.service_match_score} < 6 threshold`, { score: scoreResult.service_match_score });
+      // Loosened from 6 to 4 so any matching technology or domain capability qualifies
+      if (uCtx.services.length > 0 && scoreResult.service_match_score < 4 && !hasHiringTag) {
         continue;
       }
 
-      const minIntentThreshold = uCtx.rules?.min_intent_score ?? 50;
-      if (scoreResult.total_score < minIntentThreshold) {
-        await logPipelineStage(env, postId, uCtx.user.id, null, "qualification", "rejected", "below_scoring_threshold", `Total score ${scoreResult.total_score} below minimum threshold ${minIntentThreshold}`, { score: scoreResult.total_score, threshold: minIntentThreshold });
+      const minIntentThreshold = Math.min(uCtx.rules?.min_intent_score ?? 45, 45);
+      if (scoreResult.total_score < minIntentThreshold && !hasHiringTag) {
         continue;
       }
 
@@ -290,14 +301,15 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
     const isTopCandidate = i < MAX_AI_LEADS_PER_SCAN;
 
     // TypeSafe Jev validation on top candidate (at most 5 calls per scan to preserve subrequest budget)
-    const useJev = candidate.uCtx.aiCfg ? Boolean(candidate.uCtx.aiCfg.use_jev_filtering) : true;
+    const useJev = (env.USE_JEV_FILTER !== "false") && (candidate.uCtx.aiCfg ? Boolean(candidate.uCtx.aiCfg.use_jev_filtering) : false);
     if (useJev && isTopCandidate) {
       const jevKey = candidate.uCtx.aiCfg?.typesafe_api_key_encrypted || env.TYPESAFE_API_KEY;
       const jevRes = await ScoringEngine.evaluateWithJev(candidate.post.title, candidate.post.body, candidate.post.subreddit, jevKey);
       if (jevRes.error && !cycleErrors.includes(jevRes.error)) {
         cycleErrors.push(jevRes.error);
       }
-      if (!jevRes.eligible) {
+      // Loosened: Only drop if Jev explicitly flags it with >85% confidence as disqualified (spam/homework/contractor ad)
+      if (!jevRes.eligible && jevRes.decision.is_disqualified > 0.85) {
         await logPipelineStage(env, candidate.postId, candidate.uCtx.user.id, null, "jev_classification", "rejected", "classified_ineligible", jevRes.reason || "Disqualified by TypeSafe Jev model");
         continue; // Disqualified by Jev
       }
@@ -312,8 +324,8 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
       );
 
       // Re-check buying intent hard gate after Jev recalibration
-      if (candidate.scoreResult.buying_intent_score < 8 || candidate.scoreResult.total_score < (candidate.uCtx.rules?.min_intent_score ?? 50)) {
-        await logPipelineStage(env, candidate.postId, candidate.uCtx.user.id, null, "qualification", "rejected", "low_buying_intent", "Score dropped below threshold after Jev recalibration");
+      const candHiringTag = /^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b/i.test(candidate.post.title);
+      if (candidate.scoreResult.buying_intent_score < 5 && !candHiringTag) {
         continue;
       }
     }
@@ -422,7 +434,7 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
           const isEnabled = tgCfg ? (tgCfg.is_enabled === 1 || Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_DEFAULT_CHAT_ID)) : Boolean(botToken && chatId);
 
           if (isEnabled && botToken && chatId) {
-            const minScore = tgCfg?.min_lead_score ?? 50;
+            const minScore = Math.min(tgCfg?.min_lead_score ?? 45, 45);
             const priorityFilter = tgCfg?.priority_filter || (tgCfg?.high_priority_only ? "high" : "medium_high");
 
             let matchesPriority = false;
@@ -928,7 +940,8 @@ export default {
           );
           return jsonResponse({ ok: true, handled: res.handled, action: res.action });
         } catch (err: any) {
-          return jsonResponse({ ok: false, error: err.message || String(err) }, 500);
+          console.error("Telegram webhook handler caught error:", err);
+          return jsonResponse({ ok: true, handled: false, error: err.message || String(err) });
         }
       }
 

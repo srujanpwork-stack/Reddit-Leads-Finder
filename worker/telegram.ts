@@ -981,7 +981,7 @@ export class TelegramService {
 
     leads.forEach((l: any) => {
       const scoreBadge = l.priority === "high" ? "🔥" : "⚡";
-      const sourceTag = l.source_type === "hacker_news" ? "HN" : (l.source_type === "job_feed" ? "Job" : `r/${l.subreddit || "feed"}`);
+      const sourceTag = `r/${l.subreddit || "feed"}`;
       const pitch = (l.approach_pitch_type || "fixed_price_mvp").replace(/_/g, " ");
       const rawTitle = l.title || "Untitled Opportunity";
       const titleTrunc = rawTitle.length > 75 ? rawTitle.slice(0, 72) + "..." : rawTitle;
@@ -1015,8 +1015,8 @@ export class TelegramService {
     }
 
     const oppClass = lead.opportunity_class === "emerging" ? "💡 Class B (Emerging)" : "🔥 Class A (Direct)";
-    const sourceTag = lead.source_type === "hacker_news" ? `Hacker News (${lead.subreddit || "ask_hn"})` : (lead.source_type === "job_feed" ? `Job Feed (${lead.subreddit || "public"})` : `r/${lead.subreddit || "freelance"}`);
-    const authorTag = lead.source_type === "reddit" ? `u/${lead.author || "anon"}` : `@${lead.author || "anon"}`;
+    const sourceTag = `r/${lead.subreddit || "freelance"}`;
+    const authorTag = `u/${lead.author || "anon"}`;
     const pitch = (lead.approach_pitch_type || "fixed_price_mvp").replace(/_/g, " ");
     const leadPriority = (lead.priority || "medium").toUpperCase();
 
@@ -1238,8 +1238,8 @@ export class TelegramService {
       ORDER BY yield_per_100 DESC LIMIT 6
     `).all();
 
-    const scanState = await env.DB.prepare("SELECT exploration_budget_used FROM source_scan_states WHERE source_name = 'reddit_feed'").first<any>();
-    const budgetUsed = scanState?.exploration_budget_used || 0;
+    const budgetRow = await env.DB.prepare("SELECT COALESCE(SUM(exploration_cost_units), 0) as budget_used FROM candidate_communities").first<{ budget_used: number }>();
+    const budgetUsed = budgetRow?.budget_used || 0;
 
     const lines: string[] = [
       `🌐 <b>Community Discovery & Candidate Yield</b>`,
@@ -1307,7 +1307,7 @@ export class TelegramService {
     const { results: states } = await env.DB.prepare("SELECT * FROM source_scan_states").all();
 
     const lines: string[] = [
-      `📡 <b>Multi-Source Ingestion Telemetry</b>\n`
+      `📡 <b>Reddit Ingestion Telemetry</b>\n`
     ];
 
     if (!states || states.length === 0) {
