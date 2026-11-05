@@ -19,6 +19,11 @@ export class TelegramService {
     if (!config.quiet_hours_start || !config.quiet_hours_end) {
       return false;
     }
+    const startStr = config.quiet_hours_start.trim();
+    const endStr = config.quiet_hours_end.trim();
+    if (!startStr || !endStr || startStr.toLowerCase() === "disabled" || endStr.toLowerCase() === "disabled") {
+      return false;
+    }
 
     const now = currentDt || new Date();
     const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();

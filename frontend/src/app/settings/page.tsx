@@ -110,8 +110,8 @@ export default function SettingsPage() {
     min_direct_score: 70,
     min_emerging_score: 60,
     send_daily_market_report: false,
-    quiet_hours_start: "23:00",
-    quiet_hours_end: "08:00"
+    quiet_hours_start: "",
+    quiet_hours_end: ""
   });
 
   // Action status states
@@ -191,8 +191,8 @@ export default function SettingsPage() {
           min_direct_score: tData.min_direct_score ?? tData.min_lead_score ?? 70,
           min_emerging_score: tData.min_emerging_score ?? 60,
           send_daily_market_report: tData.send_daily_market_report ?? false,
-          quiet_hours_start: tData.quiet_hours_start || "23:00",
-          quiet_hours_end: tData.quiet_hours_end || "08:00"
+          quiet_hours_start: tData.quiet_hours_start || "",
+          quiet_hours_end: tData.quiet_hours_end || ""
         });
       }
     } catch (err) {
@@ -1203,22 +1203,24 @@ help - Show complete bot commands & action guide`;
               <label className="block font-semibold text-slate-300 mb-1">Quiet Hours Start (UTC)</label>
               <input
                 type="text"
-                placeholder="23:00"
+                placeholder="Leave blank for 24/7 alerts"
                 value={tgForm.quiet_hours_start}
                 onChange={(e) => setTgForm({ ...tgForm, quiet_hours_start: e.target.value })}
-                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+                className="w-full p-2.5 rounded-lg bg-[#090b10] border border-[#1c2331] text-xs text-slate-200 focus:outline-none focus:border-blue-500"
               />
+              <span className="text-[10px] text-slate-500 mt-1 block">Leave empty to disable quiet hours completely (alerts delivered 24/7).</span>
             </div>
 
             <div>
               <label className="block font-semibold text-slate-300 mb-1">Quiet Hours End (UTC)</label>
               <input
                 type="text"
-                placeholder="08:00"
+                placeholder="Leave blank for 24/7 alerts"
                 value={tgForm.quiet_hours_end}
                 onChange={(e) => setTgForm({ ...tgForm, quiet_hours_end: e.target.value })}
-                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none"
+                className="w-full p-2.5 rounded-lg bg-[#090b10] border border-[#1c2331] text-xs text-slate-200 focus:outline-none focus:border-blue-500"
               />
+              <span className="text-[10px] text-slate-500 mt-1 block">Format: HH:MM in UTC (e.g. 17:30 to 02:30 for Indian night).</span>
             </div>
           </div>
 

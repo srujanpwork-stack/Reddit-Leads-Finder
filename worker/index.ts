@@ -2524,6 +2524,8 @@ export default {
             priorityFilter = highPriorityOnly === 1 ? "high" : "medium_high";
           }
 
+          const existingTg = await env.DB.prepare("SELECT * FROM telegram_configs WHERE user_id = ?").bind(user.id).first<TelegramConfig>();
+
           await env.DB.prepare(`
             UPDATE telegram_configs SET
               is_enabled = COALESCE(?, is_enabled),
@@ -2537,8 +2539,8 @@ export default {
               notify_emerging_opportunities = COALESCE(?, notify_emerging_opportunities),
               min_direct_score = COALESCE(?, min_direct_score),
               min_emerging_score = COALESCE(?, min_emerging_score),
-              quiet_hours_start = COALESCE(?, quiet_hours_start),
-              quiet_hours_end = COALESCE(?, quiet_hours_end),
+              quiet_hours_start = ?,
+              quiet_hours_end = ?,
               updated_at = datetime('now')
             WHERE user_id = ?
           `).bind(
@@ -2553,8 +2555,8 @@ export default {
             body.notify_emerging_opportunities !== undefined ? (body.notify_emerging_opportunities ? 1 : 0) : null,
             body.min_direct_score ?? null,
             body.min_emerging_score ?? null,
-            body.quiet_hours_start ?? null,
-            body.quiet_hours_end ?? null,
+            body.quiet_hours_start !== undefined ? (body.quiet_hours_start ? body.quiet_hours_start.trim() : null) : (existingTg?.quiet_hours_start ?? null),
+            body.quiet_hours_end !== undefined ? (body.quiet_hours_end ? body.quiet_hours_end.trim() : null) : (existingTg?.quiet_hours_end ?? null),
             user.id
           ).run();
 
