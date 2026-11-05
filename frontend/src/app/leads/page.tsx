@@ -190,15 +190,15 @@ export default function LeadsFeedPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1a202c]">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
             Qualified Leads Feed
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Search, filter, and inspect verified client requests discovered from Reddit, Hacker News, and Job Feeds.
+          <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Verified freelance opportunities and buying intent discovered across Reddit.
           </p>
         </div>
 
@@ -206,9 +206,9 @@ export default function LeadsFeedPage() {
           {/* Sort toggle */}
           <button
             onClick={() => setSortBy(sortBy === "score" ? "newest" : "score")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#141924] border border-[#242e42] text-slate-200 hover:bg-[#1b2333] transition-colors"
           >
-            <ArrowUpDown className="w-3.5 h-3.5 text-brand-400" />
+            <ArrowUpDown className="w-3.5 h-3.5 text-blue-400" />
             Sort: {sortBy === "score" ? "Highest Score" : "Newest Post"}
           </button>
         </div>
@@ -275,14 +275,14 @@ export default function LeadsFeedPage() {
       )}
 
       {/* Filter Toolbar */}
-      <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+      <div className="p-4 rounded-lg bg-[#0e1219] border border-[#1c2331] space-y-3">
         {/* Opportunity Class Segmented Tabs */}
-        <div className="flex items-center gap-2 p-1 rounded-lg bg-slate-950 border border-slate-800/80 w-full sm:w-fit overflow-x-auto">
+        <div className="flex items-center gap-1.5 p-0.5 rounded-md bg-[#090b10] border border-[#1c2331] w-full sm:w-fit overflow-x-auto">
           <button
             onClick={() => setSelectedClass("all")}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
+            className={`px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
               selectedClass === "all"
-                ? "bg-slate-800 text-white shadow-sm"
+                ? "bg-[#18202d] text-white"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
@@ -291,26 +291,26 @@ export default function LeadsFeedPage() {
 
           <button
             onClick={() => setSelectedClass("direct")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
               selectedClass === "direct"
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm"
+                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                 : "text-slate-400 hover:text-emerald-300"
             }`}
           >
             <Target className="w-3.5 h-3.5 text-emerald-400" />
-            Direct (Class A)
+            Direct Requests
           </button>
 
           <button
             onClick={() => setSelectedClass("emerging")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
               selectedClass === "emerging"
-                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm"
+                ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
                 : "text-slate-400 hover:text-amber-300"
             }`}
           >
             <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
-            Emerging (Class B)
+            Emerging Needs
           </button>
         </div>
 
@@ -323,28 +323,13 @@ export default function LeadsFeedPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && loadLeads()}
-            className="w-full pl-9 pr-4 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-brand-500"
+            className="w-full pl-9 pr-4 py-2 rounded-md bg-[#090b10] border border-[#1c2331] text-xs sm:text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
           />
         </div>
 
         {/* Dropdown Filters Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-          {/* Source filter (Phase 8) */}
-          <div>
-            <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">Source</label>
-            <select
-              value={selectedSource}
-              onChange={(e) => setSelectedSource(e.target.value)}
-              className="w-full p-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
-            >
-              <option value="all">All Sources</option>
-              <option value="reddit">Reddit</option>
-              <option value="hacker_news">Hacker News</option>
-              <option value="job_feed">Job Feeds</option>
-            </select>
-          </div>
-
-          {/* Strategic Pitch Angle filter (Phase 7) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
+          {/* Strategic Pitch Angle filter */}
           <div>
             <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">Pitch Angle</label>
             <select

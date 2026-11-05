@@ -14,13 +14,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand-500/30 selection:text-brand-200">
+      <body className="bg-[#090b10] text-slate-100 min-h-screen flex flex-col antialiased selection:bg-blue-600/30 selection:text-blue-200">
         <Navbar />
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
           {children}
         </main>
-        <footer className="w-full border-t border-slate-900 py-6 text-center text-xs text-slate-500">
-          Reddit Freelance Lead Finder • Automated Discovery & Compliant AI Outreach
+        <footer className="w-full border-t border-[#1a202c] py-6 text-center text-xs text-slate-500">
+          Reddit Freelance Lead Intelligence
         </footer>
       </body>
     </html>

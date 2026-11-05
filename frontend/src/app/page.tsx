@@ -5,20 +5,15 @@ import Link from "next/link";
 import { 
   Sparkles, 
   Flame, 
-  Clock, 
-  Bookmark, 
-  CheckCircle, 
-  TrendingUp, 
-  AlertCircle, 
-  RefreshCw, 
   SlidersHorizontal,
   ChevronRight,
-  ExternalLink,
-  ShieldCheck,
   Send,
   Terminal,
   Smartphone,
-  CheckCircle2
+  CheckCircle2,
+  TrendingUp,
+  Activity,
+  Layers
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Lead, DashboardStats, MarketResearchRun, TelegramStatus } from "@/lib/types";
@@ -61,8 +56,8 @@ export default function DashboardPage() {
     try {
       const res = await api.syncTelegramCommands();
       if (res.success) {
-        setTgSyncMsg(`Synced ${res.commands_count || 12} commands with Telegram!`);
-        setTimeout(() => setTgSyncMsg(null), 5000);
+        setTgSyncMsg(`Synced ${res.commands_count || 12} bot commands`);
+        setTimeout(() => setTgSyncMsg(null), 4000);
       } else {
         alert("Failed to sync commands: " + (res.error || "Check bot token in Settings"));
       }
@@ -85,14 +80,13 @@ export default function DashboardPage() {
       const updated = await api.updateLeadStatus(leadId, newStatus);
       setLeads((prev) => prev.map((l) => (l.id === leadId ? updated : l)));
       if (selectedLead?.id === leadId) setSelectedLead(updated);
-      // Reload stats
       api.getStats().then((s) => setStats(s)).catch(() => null);
     } catch (e: any) {
       alert("Error changing status: " + e.message);
     }
   };
 
-  // Filter leads based on active quick tab
+  // Filter leads based on active tab
   const filteredLeads = leads.filter((lead) => {
     if (activeTab === "high") return lead.priority === "high";
     if (activeTab === "new") return lead.status === "new";
@@ -102,160 +96,160 @@ export default function DashboardPage() {
   });
 
   return (
-    <div className="space-y-8 animate-fadeIn">
-      {/* Hero Welcome & Source Status */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-brand-950/40 border border-slate-800 shadow-xl">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mb-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            Multi-Source Ingestion Active (Reddit • Hacker News • Job Feeds)
+    <div className="space-y-6">
+      {/* Editorial Workspace Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#1a202c]">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">
+              Reddit Lead Intelligence
+            </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-            Freelance Lead Intelligence
+            Freelance Opportunity Stream
           </h1>
-          <p className="text-sm text-slate-400 max-w-2xl">
-            Detecting high-intent freelance and contract opportunities across Reddit, Hacker News, and Public Job Feeds in real-time.
+          <p className="text-xs text-slate-400 mt-0.5">
+            Real-time hiring intent and automated client outreach tailored to your services.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Link
             href="/leads"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all shadow-sm"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#141924] hover:bg-[#1a2232] text-slate-200 border border-[#242e42] transition-colors"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            Advanced Filters
+            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+            Filter Feed
           </Link>
           <Link
-            href="/market"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 transition-all"
+            href="/pipeline"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white transition-colors"
           >
-            <TrendingUp className="w-3.5 h-3.5" />
-            Market Niches
+            <Activity className="w-3.5 h-3.5" />
+            Outreach Pipeline
           </Link>
         </div>
       </div>
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total & New Leads */}
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2">
-            <span>Total Discovered</span>
-            <Sparkles className="w-4 h-4 text-brand-400" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Card 1: Total Leads */}
+        <div className="p-4 rounded-lg bg-[#0e1219] border border-[#1c2331]">
+          <div className="text-[11px] font-mono text-slate-500 uppercase tracking-wider mb-1">
+            Total Discovered
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-white">
+            <span className="text-2xl font-bold text-white font-mono tabular-nums">
               {stats ? stats.total_leads : leads.length}
             </span>
-            <span className="text-xs text-brand-400 font-medium">
-              {stats ? `${stats.new_leads} new` : "Fresh"}
+            <span className="text-xs font-mono text-blue-400">
+              {stats ? `+${stats.new_leads} new` : "Live"}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-2">
-            Scanned from active subreddits
+          <div className="text-[11px] text-slate-500 mt-1">
+            From 22 priority subreddits
           </div>
         </div>
 
-        {/* Card 2: High Priority Opportunities */}
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2">
-            <span>High Priority Leads</span>
-            <Flame className="w-4 h-4 text-rose-400" />
+        {/* Card 2: High Priority Leads */}
+        <div className="p-4 rounded-lg bg-[#0e1219] border border-[#1c2331]">
+          <div className="text-[11px] font-mono text-slate-500 uppercase tracking-wider mb-1">
+            High Priority
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-rose-400">
+            <span className="text-2xl font-bold text-rose-400 font-mono tabular-nums">
               {stats ? stats.high_priority_leads : leads.filter(l => l.priority === "high").length}
             </span>
-            <span className="text-xs text-rose-500/80 font-medium">Score ≥ 70</span>
+            <span className="text-xs font-mono text-rose-400/70">
+              Score ≥ 70
+            </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-2">
-            Strong buying intent & budget evidence
+          <div className="text-[11px] text-slate-500 mt-1">
+            Verified hiring intent
           </div>
         </div>
 
-        {/* Card 3: Contacted & Conversion */}
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2">
-            <span>Pipeline Contacted</span>
-            <Send className="w-4 h-4 text-blue-400" />
+        {/* Card 3: Outreach Contacted */}
+        <div className="p-4 rounded-lg bg-[#0e1219] border border-[#1c2331]">
+          <div className="text-[11px] font-mono text-slate-500 uppercase tracking-wider mb-1">
+            Outreach Contacted
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-white">
+            <span className="text-2xl font-bold text-white font-mono tabular-nums">
               {stats?.contacted_leads || 0}
             </span>
-            <span className="text-xs text-emerald-400 font-medium">
+            <span className="text-xs font-mono text-emerald-400">
               {stats?.converted_leads || 0} won
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-2">
-            Manual outreach tracked in dashboard
+          <div className="text-[11px] text-slate-500 mt-1">
+            Tracked in pipeline
           </div>
         </div>
 
-        {/* Card 4: AI & Notification Status */}
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2">
-            <span>AI Proposals & Budget</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+        {/* Card 4: AI & Cost */}
+        <div className="p-4 rounded-lg bg-[#0e1219] border border-[#1c2331]">
+          <div className="text-[11px] font-mono text-slate-500 uppercase tracking-wider mb-1">
+            AI Proposals / Spend
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-white">
+            <span className="text-2xl font-bold text-white font-mono tabular-nums">
               {stats?.ai_calls_today || 0}
             </span>
-            <span className="text-xs text-slate-400 font-medium">
-              ${stats?.ai_cost_today_usd?.toFixed(3) || "0.000"} today
+            <span className="text-xs font-mono text-slate-400">
+              ${stats?.ai_cost_today_usd?.toFixed(3) || "0.000"}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-2">
-            Telegram: {stats?.telegram_enabled ? "Connected" : "Optional"}
+          <div className="text-[11px] text-slate-500 mt-1">
+            Telegram: {stats?.telegram_enabled ? "Active" : "Ready"}
           </div>
         </div>
       </div>
 
-      {/* Main Content Area: Leads Feed & Daily Market Niche Spotlight */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left Column (8 Cols): Qualified Leads Feed */}
-        <div className="lg:col-span-8 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+      {/* Main Content Area: Feed & Sidebar */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column (8 cols): Leads Feed */}
+        <div className="lg:col-span-8 space-y-3.5">
+          {/* Segmented Filter Control */}
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-1">
+            <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#0e1219] border border-[#1c2331]">
               <button
                 onClick={() => setActiveTab("all")}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                  activeTab === "all" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  activeTab === "all" ? "bg-[#1d2636] text-white" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                All Opportunities ({leads.length})
+                All ({leads.length})
               </button>
               <button
                 onClick={() => setActiveTab("high")}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
-                  activeTab === "high" ? "bg-rose-500/20 text-rose-400 border border-rose-500/30" : "text-slate-400 hover:text-slate-200"
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  activeTab === "high" ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                <Flame className="w-3 h-3" />
                 High Priority
               </button>
               <button
                 onClick={() => setActiveTab("new")}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                  activeTab === "new" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  activeTab === "new" ? "bg-[#1d2636] text-white" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
                 New
               </button>
               <button
                 onClick={() => setActiveTab("contacted")}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                  activeTab === "contacted" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  activeTab === "contacted" ? "bg-[#1d2636] text-white" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
                 Contacted
               </button>
               <button
                 onClick={() => setActiveTab("saved")}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                  activeTab === "saved" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  activeTab === "saved" ? "bg-[#1d2636] text-white" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
                 Saved
@@ -264,27 +258,26 @@ export default function DashboardPage() {
 
             <Link
               href="/leads"
-              className="text-xs text-brand-400 hover:text-brand-300 font-medium flex items-center gap-1"
+              className="text-xs text-blue-400 hover:text-blue-300 font-medium flex items-center gap-1"
             >
-              View Full Leads Feed <ChevronRight className="w-3.5 h-3.5" />
+              Full Feed <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {/* Leads List */}
           {isLoading ? (
-            <div className="p-12 text-center text-slate-500 text-sm">
+            <div className="p-12 text-center text-slate-500 text-xs font-mono">
               Loading qualified leads...
             </div>
           ) : filteredLeads.length === 0 ? (
-            <div className="p-12 rounded-xl bg-slate-900/40 border border-slate-800 text-center space-y-3">
-              <Sparkles className="w-8 h-8 text-slate-600 mx-auto" />
-              <h3 className="text-sm font-semibold text-slate-300">No leads in this filter tab</h3>
+            <div className="p-10 rounded-lg bg-[#0e1219] border border-[#1c2331] text-center space-y-2">
+              <div className="text-xs font-semibold text-slate-300">No leads in this filter</div>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Click "Scan Now" in the top bar to pull fresh Reddit posts or adjust your service keywords in My Services.
+                Trigger a live scan with the top-bar button or broaden your service profile keywords in Settings.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3.5">
+            <div className="space-y-3">
               {filteredLeads.map((lead) => (
                 <LeadCard
                   key={lead.id}
@@ -297,44 +290,40 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Right Column (4 Cols): Telegram Mobile Bot & Market Research */}
+        {/* Right Column (4 cols): Telegram Bot Center & Market Research */}
         <div className="lg:col-span-4 space-y-4">
-          {/* Telegram Mobile Command Center Widget */}
-          <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-900/90 via-slate-900/80 to-sky-950/30 border border-slate-800 space-y-4 shadow-sm">
+          {/* Telegram Mobile Center */}
+          <div className="p-4 rounded-lg bg-[#0e1219] border border-[#1c2331] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-400 border border-sky-500/20">
-                  <Smartphone className="w-4 h-4" />
-                </div>
-                <h2 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
-                  Telegram Mobile Bot
+                <Smartphone className="w-4 h-4 text-sky-400" />
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200 font-mono">
+                  Telegram Bot
                 </h2>
               </div>
-
-              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
                 telegramStatus?.is_configured
                   ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                   : "bg-amber-500/10 text-amber-400 border-amber-500/20"
               }`}>
-                {telegramStatus?.is_configured ? "Bot Connected" : "Setup Required"}
+                {telegramStatus?.is_configured ? "Connected" : "Setup Required"}
               </span>
             </div>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              Instant mobile push alerts with interactive lead actions. Type <code className="px-1 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-[11px]">/</code> in Telegram to access commands.
+              Receive real-time lead alerts and trigger commands right from your mobile device.
             </p>
 
-            {/* Quick Command Pills */}
             <div className="space-y-1.5">
-              <div className="text-[11px] font-medium text-slate-400 flex items-center justify-between">
-                <span>Core Slash Commands:</span>
-                <span className="text-[10px] text-sky-400 font-mono">12 Active</span>
+              <div className="text-[11px] font-mono text-slate-500 flex items-center justify-between">
+                <span>Active Commands:</span>
+                <span className="text-sky-400">12</span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {["/scan", "/leads", "/health", "/stats", "/analytics", "/market", "/communities"].map((cmd) => (
+              <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                {["/scan", "/leads", "/health", "/stats", "/analytics", "/market"].map((cmd) => (
                   <span
                     key={cmd}
-                    className="px-2 py-0.5 rounded-md bg-slate-950/70 border border-slate-800 text-sky-300 font-mono text-[10px] font-medium"
+                    className="px-1.5 py-0.5 rounded bg-[#131924] border border-[#1e2638] text-sky-300"
                   >
                     {cmd}
                   </span>
@@ -342,21 +331,19 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {/* Sync Feedback Message */}
             {tgSyncMsg && (
-              <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] flex items-center gap-1.5">
+              <div className="p-2 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] flex items-center gap-1.5 font-mono">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>{tgSyncMsg}</span>
               </div>
             )}
 
-            {/* Action buttons */}
-            <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
+            <div className="flex items-center justify-between pt-2 border-t border-[#1a202c]">
               <button
                 type="button"
                 onClick={handleDashboardSyncTg}
                 disabled={isSyncingTg}
-                className="text-xs text-sky-400 hover:text-sky-300 font-medium flex items-center gap-1 disabled:opacity-50 transition-colors"
+                className="text-xs text-sky-400 hover:text-sky-300 font-medium flex items-center gap-1 disabled:opacity-50"
               >
                 <Terminal className="w-3.5 h-3.5" />
                 {isSyncingTg ? "Syncing..." : "Sync Bot Commands"}
@@ -364,48 +351,46 @@ export default function DashboardPage() {
 
               <Link
                 href="/settings"
-                className="text-xs text-slate-400 hover:text-slate-200 font-medium flex items-center gap-1 transition-colors"
+                className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-0.5"
               >
-                Configure Bot <ChevronRight className="w-3.5 h-3.5" />
+                Settings <ChevronRight className="w-3 h-3" />
               </Link>
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-4">
+          {/* Daily Market Research */}
+          <div className="p-4 rounded-lg bg-[#0e1219] border border-[#1c2331] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-brand-500/10 flex items-center justify-center text-brand-400">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-                <h2 className="text-sm font-bold text-slate-100">
-                  Daily Market Research
+                <TrendingUp className="w-4 h-4 text-emerald-400" />
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200 font-mono">
+                  Market Niches
                 </h2>
               </div>
-              <Link 
+              <Link
                 href="/market"
-                className="text-[11px] font-semibold text-brand-400 hover:text-brand-300 flex items-center gap-0.5"
+                className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-0.5"
               >
-                All Niches <ChevronRight className="w-3 h-3" />
+                All <ChevronRight className="w-3 h-3" />
               </Link>
             </div>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              Autonomous daily analysis of emerging freelance niches with high demand and accessible supply gaps.
+              Autonomous daily scan uncovering high-demand freelance service opportunities.
             </p>
 
-            {/* Spotlight Niches list */}
             {marketRun?.niches && marketRun.niches.length > 0 ? (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {marketRun.niches.slice(0, 3).map((niche) => (
                   <div 
                     key={niche.id}
-                    className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 transition-colors space-y-2"
+                    className="p-3 rounded-md bg-[#131822] border border-[#1e2638] space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <h4 className="text-xs font-bold text-slate-200 leading-snug">
+                      <h4 className="text-xs font-semibold text-slate-200 leading-snug">
                         {niche.niche_name}
                       </h4>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
                         {niche.overall_score.toFixed(0)}/100
                       </span>
                     </div>
@@ -414,23 +399,23 @@ export default function DashboardPage() {
                       {niche.customer_problem}
                     </p>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-[10px] text-slate-500">
+                    <div className="flex items-center justify-between pt-1 border-t border-[#1b2230] text-[10px] text-slate-500 font-mono">
                       <span>Est: {niche.starter_price_estimate}</span>
-                      <span className="text-brand-400 font-medium">{niche.learning_difficulty}</span>
+                      <span className="text-slate-400">{niche.learning_difficulty}</span>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="p-6 rounded-xl bg-slate-950/40 text-center text-xs text-slate-500">
-                Market research scheduled daily.
+              <div className="p-4 rounded bg-[#131822] text-center text-xs text-slate-500 font-mono">
+                Market analysis scheduled daily.
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Lead Detail Drawer / Modal */}
+      {/* Lead Detail Modal */}
       {selectedLead && (
         <LeadDetailModal
           lead={selectedLead}

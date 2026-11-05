@@ -463,9 +463,9 @@ export default function ServicesPage() {
 
       {/* MODAL: Create / Edit Service Profile */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
-          <div className="glass-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-[#0f131a] border border-[#222a3a] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#1c2432] pb-3">
               <h3 className="text-base font-bold text-white">
                 {editingProfileId ? "Edit Service Profile" : "Create New Service Profile"}
               </h3>

@@ -197,72 +197,40 @@ export function LeadDetailModal({ lead, onClose, onLeadUpdated }: LeadDetailModa
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80">
       <div 
-        className="glass-panel w-full max-w-4xl max-h-[92vh] rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-4xl max-h-[92vh] rounded-xl bg-[#0f131a] border border-[#222a3a] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-800 bg-slate-950/60">
-          <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-[#1c2432] bg-[#0c0f16]">
+          <div className="flex items-center gap-2 flex-wrap">
             {lead.opportunity_class === "emerging" ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
                 <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
-                Class B: Emerging Opportunity
+                Emerging Need
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 <Target className="w-3.5 h-3.5 text-emerald-400" />
-                Class A: Direct Opportunity
+                Direct Request
               </span>
             )}
 
-            {/* Dynamic Source & Community Badge */}
-            {(lead.source_type === "hacker_news" || lead.post.source_type === "hacker_news") ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                <span className="font-bold text-[10px] bg-amber-500/25 px-1 py-0.2 rounded text-amber-300 leading-none">HN</span>
-                {lead.post.subreddit}
-              </span>
-            ) : (lead.source_type === "job_feed" || lead.post.source_type === "job_feed") ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
-                <Briefcase className="w-3.5 h-3.5 text-cyan-400" />
-                {lead.post.subreddit}
-              </span>
-            ) : (
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-reddit-orange/10 text-reddit-orange border border-reddit-orange/20">
-                r/{lead.post.subreddit}
-              </span>
-            )}
-            <span className="text-xs text-slate-400">
-              {(lead.source_type === "hacker_news" || lead.post.source_type === "hacker_news" || lead.source_type === "job_feed" || lead.post.source_type === "job_feed")
-                ? (lead.post.author ? `@${lead.post.author}` : "anonymous")
-                : `u/${lead.post.author || "anonymous"}`}
+            <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-[#ff4500]/10 text-[#ff4500] border border-[#ff4500]/20">
+              r/{lead.post.subreddit}
             </span>
-            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
+            <span className="text-xs text-slate-400 font-mono">
+              u/{lead.post.author || "anonymous"}
+            </span>
+            <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
               Score: {lead.total_score}/100
             </span>
 
             {/* Strategic Pitch Angle Badge */}
             {pitchType && (
-              <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border ${
-                pitchType === "hourly_troubleshooting"
-                  ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                  : pitchType === "exploratory_discovery_audit"
-                  ? "bg-purple-500/15 text-purple-300 border-purple-500/30"
-                  : pitchType === "monthly_retainer"
-                  ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/30"
-                  : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-              }`}>
-                <Briefcase className="w-3.5 h-3.5" />
-                {pitchType === "fixed_price_mvp"
-                  ? "Fixed-Price MVP"
-                  : pitchType === "hourly_troubleshooting"
-                  ? "Hourly Spike"
-                  : pitchType === "exploratory_discovery_audit"
-                  ? "Discovery Audit"
-                  : pitchType === "monthly_retainer"
-                  ? "Monthly Retainer"
-                  : pitchType.replace(/_/g, " ")}
+              <span className="text-xs font-mono text-slate-300 px-2 py-0.5 rounded bg-[#161c28] border border-[#222b3e]">
+                {pitchType.replace(/_/g, " ")}
               </span>
             )}
           </div>
@@ -272,24 +240,14 @@ export function LeadDetailModal({ lead, onClose, onLeadUpdated }: LeadDetailModa
               href={lead.post.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#161c28] hover:bg-[#1f283a] text-slate-200 border border-[#232c3e] transition-colors"
             >
-              <ExternalLink className={`w-3.5 h-3.5 ${
-                (lead.source_type === "hacker_news" || lead.post.source_type === "hacker_news")
-                  ? "text-amber-400"
-                  : (lead.source_type === "job_feed" || lead.post.source_type === "job_feed")
-                  ? "text-cyan-400"
-                  : "text-reddit-orange"
-              }`} />
-              {(lead.source_type === "hacker_news" || lead.post.source_type === "hacker_news")
-                ? "Open Hacker News Post"
-                : (lead.source_type === "job_feed" || lead.post.source_type === "job_feed")
-                ? "Open Job Listing"
-                : "Open Reddit Post"}
+              <ExternalLink className="w-3.5 h-3.5 text-[#ff4500]" />
+              Open Reddit Post
             </a>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-[#1a202c] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -980,9 +938,9 @@ export function LeadDetailModal({ lead, onClose, onLeadUpdated }: LeadDetailModa
 
       {/* Reject Reason Modal Popup */}
       {showRejectReasonModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
-          <div className="glass-panel w-full max-w-md p-6 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/80">
+          <div className="w-full max-w-md p-6 rounded-xl bg-[#0f131a] border border-[#222a3a] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-[#1c2432]">
               <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
                 <ThumbsDown className="w-4 h-4 text-rose-400" />
                 Why is this lead Not Relevant?
