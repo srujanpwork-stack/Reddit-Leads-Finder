@@ -126,7 +126,11 @@ export class ScoringEngine {
     for (const item of DISQUALIFYING_PATTERNS) {
       if (item.regex.test(fullText)) {
         if (hasExplicitHiring) {
-          const isAlwaysDisqualified = item.reason_code === "full_time_employment" || item.reason_code === "homework_or_academic" || item.reason_code === "unpaid_or_free_work";
+          const isAlwaysDisqualified = item.reason_code === "full_time_employment" ||
+            item.reason_code === "homework_or_academic" ||
+            item.reason_code === "unpaid_or_free_work" ||
+            item.reason_code === "unrelated_freelance_niche" ||
+            item.reason_code === "non_technical";
           const isContractorAd = /\b(?:\[for hire\]|for hire|hire me|offering my services|available for hire|open to work|my portfolio)\b/i.test(fullText);
           if (!isAlwaysDisqualified && !isContractorAd) {
             if (item.reason_code === "self_promotion" || item.reason_code === "discussion_without_clear_opportunity") {

@@ -116,8 +116,7 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
   const subreddits = allSubs.size > 0
     ? Array.from(allSubs)
     : COMPREHENSIVE_SUBREDDITS;
-  // Strictly Reddit-only source ingestion
-  const enabledSources = ["reddit"];
+  const enabledSources = allSources.size > 0 ? Array.from(allSources) : ["reddit", "hacker_news"];
 
   // 4. Fetch recent posts across enabled sources in parallel
   const cursor = scanState?.last_post_cursor;
@@ -192,33 +191,27 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
     const existingPostRecord = await env.DB.prepare("SELECT id FROM discovered_posts WHERE reddit_post_id = ?")
       .bind(p.reddit_post_id)
       .first<{ id: number }>();
+
+    let postId: number;
     if (!existingPostRecord) {
       newPostsDiscovered++;
+      const insertResult = await env.DB.prepare(`
+        INSERT INTO discovered_posts (
+          reddit_post_id, source_type, external_id, title, body, subreddit, url, permalink, author,
+          post_created_at, discovered_at, score, num_comments, is_deleted, raw_metadata
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+      `).bind(
+        p.reddit_post_id, p.source_type || "reddit", p.external_id || p.reddit_post_id, p.title, p.body, p.subreddit, p.url, p.permalink, p.author,
+        p.post_created_at, p.discovered_at || new Date().toISOString(), p.score, p.num_comments, p.is_deleted ? 1 : 0,
+        JSON.stringify(p.raw_metadata || {})
+      ).first<{ id: number }>();
+
+      if (!insertResult) continue;
+      postId = insertResult.id;
+      await logPipelineStage(env, postId, null, null, "retrieval", "passed");
+    } else {
+      postId = existingPostRecord.id;
     }
-
-    // Insert or update discovered post
-    await env.DB.prepare(`
-      INSERT INTO discovered_posts (
-        reddit_post_id, source_type, external_id, title, body, subreddit, url, permalink, author,
-        post_created_at, discovered_at, score, num_comments, is_deleted, raw_metadata
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(reddit_post_id) DO UPDATE SET
-        score = excluded.score,
-        num_comments = excluded.num_comments,
-        last_checked_at = datetime('now')
-    `).bind(
-      p.reddit_post_id, p.source_type || "reddit", p.external_id || p.reddit_post_id, p.title, p.body, p.subreddit, p.url, p.permalink, p.author,
-      p.post_created_at, p.discovered_at || new Date().toISOString(), p.score, p.num_comments, p.is_deleted ? 1 : 0,
-      JSON.stringify(p.raw_metadata || {})
-    ).run();
-
-    const postRecord = await env.DB.prepare("SELECT id FROM discovered_posts WHERE reddit_post_id = ?")
-      .bind(p.reddit_post_id)
-      .first<{ id: number }>();
-
-    if (!postRecord) continue;
-    const postId = postRecord.id;
-    await logPipelineStage(env, postId, null, null, "retrieval", "passed");
 
     // Evaluate for each active user
     for (const uCtx of userContexts) {
@@ -227,7 +220,6 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
         .bind(uCtx.user.id, postId)
         .first();
       if (existingLead) {
-        await logPipelineStage(env, postId, uCtx.user.id, null, "deduplication", "rejected", "duplicate", "Lead already exists for this post and user");
         continue; // Deduplicated
       }
 
@@ -240,7 +232,9 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
         p.raw_metadata?.flair
       );
       if (!eligible) {
-        await logPipelineStage(env, postId, uCtx.user.id, null, "heuristic_filter", "rejected", reasonCode || "heuristic_disqualified", reason || undefined);
+        if (!existingPostRecord) {
+          await logPipelineStage(env, postId, uCtx.user.id, null, "heuristic_filter", "rejected", reasonCode || "heuristic_disqualified", reason || undefined);
+        }
         continue;
       }
       await logPipelineStage(env, postId, uCtx.user.id, null, "heuristic_filter", "passed");
@@ -263,18 +257,19 @@ export async function runIncrementalScan(env: Env): Promise<{ postsExamined: num
       const hasHiringTag = /^\[(?:hiring|task|paid|bounty|job)\]|\b\[(?:hiring|task|paid|bounty|job)\]\b/i.test(p.title) ||
         /\b(?:looking to hire|need to hire|actively hiring|paying \$?\d+|bounty|paid gig)\b/i.test(p.title);
       const minBuyingIntent = hasHiringTag ? 4 : 6;
-      if (scoreResult.buying_intent_score < minBuyingIntent && !hasHiringTag) {
+      if (scoreResult.buying_intent_score < minBuyingIntent) {
         continue;
       }
 
       // Freelance Service Relevance Gate:
-      // Loosened from 6 to 4 so any matching technology or domain capability qualifies
-      if (uCtx.services.length > 0 && scoreResult.service_match_score < 4 && !hasHiringTag) {
+      // When services are configured, the post MUST match the freelancer's capability (score >= 4).
+      // Even if [Hiring] is in title, unrelated gigs (video editing, translator, t-shirts, router setup) are dropped.
+      if (uCtx.services.length > 0 && scoreResult.service_match_score < 4) {
         continue;
       }
 
       const minIntentThreshold = Math.min(uCtx.rules?.min_intent_score ?? 45, 45);
-      if (scoreResult.total_score < minIntentThreshold && !hasHiringTag) {
+      if (scoreResult.total_score < minIntentThreshold) {
         continue;
       }
 
@@ -1021,6 +1016,8 @@ export default {
           if (status) {
             sql += " AND status = ?";
             params.push(status);
+          } else {
+            sql += " AND status != 'dismissed'";
           }
           if (priority) {
             sql += " AND priority = ?";
@@ -1442,8 +1439,12 @@ export default {
         const params: any[] = [user.id];
 
         if (statusParam) {
-          query += " AND l.status = ?";
-          params.push(statusParam);
+          if (statusParam !== "all") {
+            query += " AND l.status = ?";
+            params.push(statusParam);
+          }
+        } else {
+          query += " AND l.status != 'dismissed'";
         }
         if (priorityParam) {
           query += " AND l.priority = ?";

@@ -9,7 +9,7 @@ import { CommunityDiscoveryEngine } from "./community";
 import { processNotificationOutbox } from "./index";
 import { RulesLoader } from "./rules_loader";
 import { LeadIntelligenceEngine } from "./lead_intelligence";
-import { RedditSourceAdapter, sourceAdapterRegistry } from "./adapters";
+import { RedditSourceAdapter, HackerNewsSourceAdapter, sourceAdapterRegistry } from "./adapters";
 import goldenPostsJson from "../shared/golden_posts.json";
 
 async function runTests() {
@@ -485,6 +485,22 @@ async function runTests() {
   );
   assert.equal(passEligible, true);
   assert.equal(passCode, null);
+
+  // Disqualification: Unrelated creative niche (movie editing) even if tagged [Hiring]
+  const [editorEligible, , editorCode] = ScoringEngine.evaluatePreFilter(
+    "[Hiring] Looking to Hire an Experienced Movie Editor to Teach Me Cinematic Edits!",
+    "Need video editor for premiere pro"
+  );
+  assert.equal(editorEligible, false);
+  assert.equal(editorCode, "unrelated_freelance_niche");
+
+  // Disqualification: Tutorial/showcase post sharing a guide ("How I...")
+  const [tutorialEligible, , tutorialCode] = ScoringEngine.evaluatePreFilter(
+    "How I structured a client onboarding workflow in n8n (webhook to welcome packet)",
+    "Here is a walkthrough of my n8n setup with stripe"
+  );
+  assert.equal(tutorialEligible, false);
+  assert.equal(tutorialCode, "discussion_without_clear_opportunity");
 
   console.log("   ✔ Pipeline decision tracking & reason codes verified!\n");
 
@@ -1223,8 +1239,8 @@ async function runTests() {
 
   console.log("   ✔ Lead Intelligence & Strategic Client Approach tests passed!\n");
 
-  // 14. Testing Reddit Source Adapter & Ingestion (Phase 8)
-  console.log("14. Testing Reddit Source Adapter & Ingestion (Phase 8)...");
+  // 14. Testing Multi-Source Adapters & Ingestion (Phase 8)
+  console.log("14. Testing Multi-Source Adapters & Ingestion (Phase 8)...");
 
   // Test Reddit Adapter
   const redditAdapter = new RedditSourceAdapter();
@@ -1236,22 +1252,36 @@ async function runTests() {
   assert.equal(redditResult.posts[0].source_type, "reddit");
   assert(redditResult.posts[0].external_id);
 
-  // Test Source Adapter Registry (Reddit Only)
+  // Test Hacker News Adapter
+  const hnAdapter = new HackerNewsSourceAdapter();
+  assert.equal(hnAdapter.source_name, "hacker_news");
+  assert.equal(hnAdapter.isAvailable(), true);
+  const hnResult = await hnAdapter.fetchPosts({ limit: 3, force_simulator: true });
+  assert(hnResult.posts.length > 0);
+  assert.equal(hnResult.health_meta.source_name, "hacker_news");
+  assert.equal(hnResult.posts[0].source_type, "hacker_news");
+  assert(hnResult.posts[0].external_id.startsWith("hn_"));
+  assert.equal(hnResult.posts[0].community, "ask_hn");
+
+  // Test Source Adapter Registry
   const adapters = sourceAdapterRegistry.listAdapters();
   const names = adapters.map(a => a.source_name);
   assert(names.includes("reddit"));
-  assert.equal(names.length, 1, "Only reddit adapter should be registered");
+  assert(names.includes("hacker_news"));
+  assert.equal(names.length, 2, "Both reddit and hacker_news adapters should be registered");
 
   // Test Ingestion Orchestration
   const allResults = await sourceAdapterRegistry.fetchAllEnabled({
-    enabledSources: ["reddit"],
+    enabledSources: ["reddit", "hacker_news"],
     limitPerSource: 3,
     forceSimulator: true
   });
   assert(allResults["reddit"]);
+  assert(allResults["hacker_news"]);
   assert(allResults["reddit"].posts.length > 0);
+  assert(allResults["hacker_news"].posts.length > 0);
 
-  console.log("   ✔ Reddit Source Adapter & Modular Ingestion tests passed!\n");
+  console.log("   ✔ Multi-Source Adapters & Ingestion tests passed!\n");
 
   // 15. Telegram Commands, Inline Keyboards & Callback Queries
   console.log("15. Testing Telegram Commands, Keyboards & Interactive Callbacks...");

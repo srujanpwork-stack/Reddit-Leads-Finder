@@ -82,9 +82,12 @@ class MonitoringScheduler:
         """
         source_name_map = {
             "reddit": "reddit_feed",
-            "reddit_feed": "reddit_feed"
+            "reddit_feed": "reddit_feed",
+            "hacker_news": "hacker_news"
         }
-        sources_to_run = ["reddit"]
+        sources_to_run = [s for s in (enabled_sources if enabled_sources is not None else ["reddit"]) if s]
+        if not sources_to_run:
+            sources_to_run = ["reddit"]
 
         # Fetch or initialize SourceScanState for each source
         scan_states: Dict[str, SourceScanState] = {}
@@ -413,6 +416,19 @@ class MonitoringScheduler:
                         user_id=user.id,
                         reason_code="low_buying_intent",
                         reason_details=f"Intent score {best_score_data.get('buying_intent_score', 0)} < {min_intent_req} threshold for {opp_class} opportunity",
+                        metrics=best_score_data
+                    )
+                    continue
+
+                if services and best_score_data.get("service_match_score", 0) < 4:
+                    log_pipeline_stage(
+                        db,
+                        stage="qualification",
+                        status="rejected",
+                        post_id=post.id,
+                        user_id=user.id,
+                        reason_code="low_service_match",
+                        reason_details=f"Service match score {best_score_data.get('service_match_score', 0)} < 4 threshold",
                         metrics=best_score_data
                     )
                     continue

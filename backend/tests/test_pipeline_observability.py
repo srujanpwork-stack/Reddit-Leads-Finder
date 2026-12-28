@@ -80,6 +80,22 @@ async def test_evaluate_pre_filter_returns_standard_reason_codes():
     assert eligible
     assert code is None
 
+    # 9. Disqualification: Unrelated creative niche (movie editor)
+    eligible, reason, code = LeadScoringEngine.evaluate_pre_filter_with_code(
+        title="[Hiring] Looking to Hire an Experienced Movie Editor to Teach Me Cinematic Edits!",
+        body="Need video editor for premiere pro"
+    )
+    assert not eligible
+    assert code == "unrelated_freelance_niche"
+
+    # 10. Disqualification: Tutorial/showcase post sharing a guide ("How I...")
+    eligible, reason, code = LeadScoringEngine.evaluate_pre_filter_with_code(
+        title="How I structured a client onboarding workflow in n8n (webhook to welcome packet)",
+        body="Here is a walkthrough of my n8n setup with stripe"
+    )
+    assert not eligible
+    assert code == "discussion_without_clear_opportunity"
+
 
 @pytest.mark.asyncio
 async def test_pipeline_stage_logging_records_outcomes(db_session: AsyncSession, sample_user: User):

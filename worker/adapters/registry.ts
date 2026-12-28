@@ -1,11 +1,13 @@
 import { SourceAdapter, SourceFetchResult, FetchOptions } from "./base";
 import { RedditSourceAdapter } from "./reddit";
+import { HackerNewsSourceAdapter } from "./hacker_news";
 
 export class SourceAdapterRegistry {
   private adapters: Map<string, SourceAdapter> = new Map();
 
   constructor() {
     this.registerAdapter(new RedditSourceAdapter());
+    this.registerAdapter(new HackerNewsSourceAdapter());
   }
 
   registerAdapter(adapter: SourceAdapter): void {

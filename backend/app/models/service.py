@@ -77,7 +77,7 @@ class UserKeywordRule(Base):
         "startups", "automation", "webdev", "Python", "business"
     ])
     excluded_subreddits = Column(JSON, default=list)
-    enabled_sources = Column(JSON, default=lambda: ["reddit"], nullable=False)
+    enabled_sources = Column(JSON, default=lambda: ["reddit", "hacker_news"], nullable=False)
     language = Column(String(16), default="en")
     max_post_age_hours = Column(Integer, default=48)
     min_intent_score = Column(Integer, default=50)

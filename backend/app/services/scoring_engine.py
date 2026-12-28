@@ -97,7 +97,13 @@ class LeadScoringEngine:
             code = item[2] if len(item) > 2 else "heuristic_disqualified"
             if re.search(pattern, full_text):
                 if has_explicit_hiring:
-                    is_always_disqualified = code in ("full_time_employment", "homework_or_academic", "unpaid_or_free_work")
+                    is_always_disqualified = code in (
+                        "full_time_employment",
+                        "homework_or_academic",
+                        "unpaid_or_free_work",
+                        "unrelated_freelance_niche",
+                        "non_technical"
+                    )
                     is_contractor_ad = bool(re.search(r"\b(?:\[for hire\]|for hire|hire me|offering my services|available for hire|open to work|my portfolio)\b", full_text, re.I))
                     if not is_always_disqualified and not is_contractor_ad:
                         if code in ("self_promotion", "discussion_without_clear_opportunity"):

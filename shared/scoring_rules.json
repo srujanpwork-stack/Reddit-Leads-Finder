@@ -86,7 +86,7 @@
         "reason_code": "discussion_without_clear_opportunity"
       },
       {
-        "pattern": "^(?:the illusion of|why we |why you |why most |how we |lessons learned|an uncomfortable truth|my thoughts on|stop using|the problem with|guide to|tutorial:)\\b",
+        "pattern": "^(?:how (?:i|we)|the illusion of|why (?:we|you|most|i)|lessons learned|an uncomfortable truth|my thoughts on|stop using|the problem with|guide to|tutorial:?|case study:?)\\b",
         "reason": "Thought leadership essay, tutorial or opinion piece",
         "reason_code": "discussion_without_clear_opportunity"
       },
@@ -149,6 +149,11 @@
         "pattern": "\\b(?:virtual assistant|executive assistant|administrative support|admin assistant|administrative assistant|personal assistant|office assistant|customer support rep|data entry clerk)\\b",
         "reason": "Administrative or general office support",
         "reason_code": "non_technical"
+      },
+      {
+        "pattern": "\\b(?:video edit(?:ing|or)|cinematic edits?|after effects|premiere pro|davinci resolve|video cut(?:ter)?|thumbnail design(?:er)?|voice actor|voiceover|audiobook narrator|t-shirt design(?:er)?|apparel line|tee shirt|thai (?:speaker|fluency|audio)|translation from|translator needed|english to (?:spanish|thai|french|german|japanese|chinese))\\b",
+        "reason": "Unrelated non-technical freelance gig (creative, translation, or video editing)",
+        "reason_code": "unrelated_freelance_niche"
       },
       {
         "pattern": "\\b(?:cold\\s+calling|appointment\\s+setter|telemarketing|call\\s+center|door\\s+to\\s+door|tour\\s+guide|storage\\s+host|maths?\\s+tutor|mock\\s+interview)\\b",

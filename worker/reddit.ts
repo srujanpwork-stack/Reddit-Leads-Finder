@@ -119,7 +119,7 @@ export class RedditClient {
       const idxA = PRIORITY_ORDER.indexOf(a);
       const idxB = PRIORITY_ORDER.indexOf(b);
       return (idxA !== -1 ? idxA : 999) - (idxB !== -1 ? idxB : 999);
-    }).slice(0, 12);
+    });
 
     const allPosts: RedditPostData[] = [];
     const seenIds = new Set<string>();
@@ -132,7 +132,7 @@ export class RedditClient {
       const batchPromises = batch.map(async (sub) => {
         const fetchSub = async (isRetry = false): Promise<void> => {
           try {
-            const limitPerSub = sub === "forhire" ? 50 : (sub === "freelance_forhire" ? 30 : 25);
+            const limitPerSub = sub === "forhire" ? 80 : (sub === "freelance_forhire" ? 40 : 25);
             const url = `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(sub)}&limit=${limitPerSub}`;
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 6500);
@@ -432,46 +432,39 @@ export class RedditClient {
       }
     }
 
-    // 2. Arctic Shift Real-Time Reddit Mirror (Default live mode, zero keys required)
+    // 2. Arctic Shift Real-Time Reddit Mirror + Direct Reddit RSS (Default live mode, zero keys required)
     if (!isExplicitDemo) {
       const fbStart = Date.now();
       try {
-        const arcticResult = await RedditClient.fetchFromArcticShift(subreddits, limit);
-        if (arcticResult && arcticResult.posts.length > 0) {
-          const fbDuration = Date.now() - fbStart;
-          const posts = arcticResult.posts;
-          const nextCursor = posts[posts.length - 1].reddit_post_id;
-          const isStale = Boolean(afterCursor && (nextCursor === afterCursor || posts.every(p => p.reddit_post_id === afterCursor)));
+        const [arcticRes, rssRes] = await Promise.allSettled([
+          RedditClient.fetchFromArcticShift(subreddits, limit),
+          RedditClient.fetchFromRedditRss(subreddits, 50)
+        ]);
 
-          return {
-            posts,
-            nextCursor,
-            rateLimitRemaining: arcticResult.rateLimitRemaining,
-            errors: [], // Live posts successfully retrieved!
-            activeAdapter: "arctic_shift",
-            fallbackTriggered: true,
-            fallbackSource: "arctic_shift",
-            fallbackLatencyMs: fbDuration,
-            httpStatus: 200,
-            responseTimeMs: Date.now() - t0,
-            oldestTimestamp: posts[posts.length - 1].post_created_at,
-            newestTimestamp: posts[0].post_created_at,
-            isStale
-          };
-        } else if (arcticResult?.errors) {
-          errors.push(...arcticResult.errors);
+        const mergedPosts: RedditPostData[] = [];
+        const seenIds = new Set<string>();
+
+        if (rssRes.status === "fulfilled" && rssRes.value.posts && rssRes.value.posts.length > 0) {
+          for (const p of rssRes.value.posts) {
+            if (!seenIds.has(p.reddit_post_id)) {
+              seenIds.add(p.reddit_post_id);
+              mergedPosts.push(p);
+            }
+          }
         }
-      } catch (err: any) {
-        errors.push(`Arctic Shift fetch: ${err.message || String(err)}`);
-      }
 
-      // 3. Resilient Direct Reddit RSS Fallback
-      // If Arctic Shift was 429'd or rate limited, fetch directly from Reddit's public RSS!
-      try {
-        const rssStart = Date.now();
-        const rssResult = await RedditClient.fetchFromRedditRss(subreddits, 100);
-        if (rssResult.posts.length > 0) {
-          const posts = rssResult.posts;
+        if (arcticRes.status === "fulfilled" && arcticRes.value && arcticRes.value.posts && arcticRes.value.posts.length > 0) {
+          for (const p of arcticRes.value.posts) {
+            if (!seenIds.has(p.reddit_post_id)) {
+              seenIds.add(p.reddit_post_id);
+              mergedPosts.push(p);
+            }
+          }
+        }
+
+        if (mergedPosts.length > 0) {
+          mergedPosts.sort((a, b) => new Date(b.post_created_at).getTime() - new Date(a.post_created_at).getTime());
+          const posts = mergedPosts.slice(0, limit);
           const nextCursor = posts[posts.length - 1].reddit_post_id;
           const isStale = Boolean(afterCursor && (nextCursor === afterCursor || posts.every(p => p.reddit_post_id === afterCursor)));
 
@@ -479,11 +472,11 @@ export class RedditClient {
             posts,
             nextCursor,
             rateLimitRemaining: 100,
-            errors: [], // Live posts successfully retrieved via Reddit RSS!
-            activeAdapter: "reddit_rss",
+            errors: [],
+            activeAdapter: "arctic_shift_plus_rss",
             fallbackTriggered: true,
-            fallbackSource: "reddit_rss",
-            fallbackLatencyMs: Date.now() - rssStart,
+            fallbackSource: "arctic_shift_plus_rss",
+            fallbackLatencyMs: Date.now() - fbStart,
             httpStatus: 200,
             responseTimeMs: Date.now() - t0,
             oldestTimestamp: posts[posts.length - 1].post_created_at,
@@ -491,9 +484,8 @@ export class RedditClient {
             isStale
           };
         }
-        if (rssResult.errors) errors.push(...rssResult.errors);
       } catch (err: any) {
-        errors.push(`Reddit RSS fallback: ${err.message || String(err)}`);
+        errors.push(`Reddit live ingestion: ${err.message || String(err)}`);
       }
 
       // In production / live mode, do NOT fall back to fake mock posts!
